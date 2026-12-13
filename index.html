@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>手裡劍彈射原型</title>
+<style>
+  html,body{margin:0;height:100%;background:#12101c;color:#f3eefc;font-family:"Microsoft JhengHei","PingFang TC",system-ui,sans-serif;overflow:hidden}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  canvas{display:block;touch-action:none;border-radius:14px;box-shadow:0 0 40px #0008}
+  .panel{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#0b0914cc}
+  .panel.on{display:flex}
+  .card{background:#221d33;border-radius:18px;padding:22px 26px;width:min(460px,92vw);box-shadow:0 10px 40px #000a}
+  .card h2{margin:0 0 6px;font-size:22px}
+  .card p{margin:4px 0;color:#c9c0e0;font-size:14px;line-height:1.5}
+  .up{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;margin:6px 0;background:#2d2744;border-radius:10px}
+  .up b{font-size:15px}.up small{display:block;color:#a99fca;font-size:12px}
+  button{font:inherit;border:0;border-radius:10px;padding:8px 14px;background:#ff8fc8;color:#2a1030;font-weight:bold;cursor:pointer}
+  button:disabled{background:#4a4360;color:#8a82a6;cursor:default}
+  .row{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+  .ghost{background:#3a3354;color:#e6defa}
+  #shards{color:#7ff0d8;font-weight:bold}
+  #cam{position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none} /* 不顯示真實鏡頭畫面 */
+  .calmsg{font-size:16px!important;color:#fff!important}
+  .hint .ico{width:22px;height:26px;vertical-align:middle}
+  .lbtn{animation:blink 1s infinite}
+  @keyframes blink{0%,40%{opacity:1}50%,100%{opacity:.15}}
+  .key{display:inline-block;border:2px solid #e6defa;border-radius:5px;padding:0 5px;font-size:12px;animation:press 1s infinite}
+  @keyframes press{0%,40%{transform:translateY(2px);background:#ffd36b;color:#2a1030}50%,100%{transform:none;background:none;color:#e6defa}}
+  .ripple{animation:rip 1s infinite;transform-origin:16px 9px}
+  @keyframes rip{0%{transform:scale(.4);opacity:1}100%{transform:scale(1.6);opacity:0}}
+  .hint.mobile{display:none}
+  @media (pointer:coarse){.hint.mobile{display:inline}.hint.pc{display:none}}
+  #calCv{background:#000;border-radius:10px;display:block;margin:10px auto;width:320px;height:240px}
+  #tune{position:fixed;right:10px;top:10px;width:250px;max-height:calc(100vh - 200px);overflow:auto;background:#221d33ee;border-radius:12px;padding:10px 12px;font-size:12px;z-index:5}
+  #sensBox{background:#2d2744;border-radius:10px;padding:4px 8px 8px;margin-bottom:8px}
+  #tune h3{margin:0 0 6px;font-size:14px;display:flex;justify-content:space-between;cursor:pointer}
+  #tune label{display:block;margin:7px 0 0;color:#c9c0e0}
+  #tune label span{float:right;color:#7ff0d8;font-weight:bold}
+  #tune input{width:100%}
+  #tune button{padding:5px 8px;font-size:12px;margin:8px 4px 0 0}
+  #tune.min .body{display:none}
+  #tune.gmin #gest{display:none}
+  #gest .g{background:#2d2744;border-radius:10px;padding:8px;margin:0 0 8px;text-align:center}
+  #gest .g b{display:block;font-size:13px;margin-bottom:4px;color:#ffcf8a}
+  #gest .g small{display:block;color:#c9c0e0;line-height:1.45;text-align:left}
+  #gest .emo{font-size:30px;display:block}
+  #gest .dbg{margin-top:6px;font-size:11px;color:#7ff0d8;text-align:left;white-space:pre-line}
+  #gest .g.on{outline:3px solid #ffb347}
+  #miniWrap{position:fixed;left:10px;bottom:56px;width:200px;height:170px;resize:both;overflow:hidden;background:#000d;border:1px solid #ffffff33;border-radius:10px;z-index:6;display:none;flex-direction:column;min-width:120px;min-height:100px}
+  #miniWrap.on{display:flex}
+  #miniBar{cursor:move;font-size:11px;padding:3px 6px;background:#2d2744;color:#c9c0e0;user-select:none}
+  #mini{flex:1;width:100%;min-height:0}
+  #miniBtn{position:fixed;left:10px;bottom:12px;z-index:6;padding:6px 10px;font-size:12px;background:#3a3354;color:#e6defa;display:none}
+  #touchUI{display:none;position:fixed;left:0;right:0;bottom:10px;justify-content:space-between;padding:0 12px;z-index:7;pointer-events:none}
+  #touchUI button{pointer-events:auto;font-size:16px;padding:14px 18px;border-radius:16px;opacity:.85;touch-action:none}
+  #touchUI small{display:block;font-size:10px;font-weight:normal}
+  #tShield{background:#9fe8ff;color:#10303a}
+  #tSeal{background:#ffb347;color:#3a2200}
+  #panelBtn{display:none;position:fixed;right:8px;top:8px;z-index:8;padding:6px 10px;background:#3a3354;color:#fff}
+  @media (pointer:coarse){
+    #touchUI{display:flex} #panelBtn{display:block} #hud{display:none}
+    #tune{display:none;top:44px;max-height:calc(100vh - 140px)} #tune.open{display:block}
+    #miniWrap{bottom:80px} #miniBtn{bottom:auto;top:8px;left:8px}
+  }
+  #hud{position:fixed;left:10px;top:10px;font-size:12px;color:#a99fca;max-width:260px;line-height:1.5}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="cv"></canvas></div>
+<video id="cam" playsinline muted></video>
+<div id="tune"><h3 id="gestH">手勢提示 <span>▾</span></h3>
+  <div id="gest">
+    <div class="g"><b>結印（火焰）</b><svg viewBox="0 0 120 90" width="120" height="90"><g fill="#ffe2c4" stroke="#2a1030" stroke-width="2">
+<rect x="14" y="48" width="36" height="34" rx="10"/><rect x="70" y="48" width="36" height="34" rx="10"/>
+<rect x="38" y="14" width="10" height="40" rx="5" transform="rotate(14 43 54)"/><rect x="72" y="14" width="10" height="40" rx="5" transform="rotate(-14 77 54)"/>
+<path d="M18 60 h28 M18 68 h28 M74 60 h28 M74 68 h28" fill="none"/></g>
+<circle cx="60" cy="15" r="6" fill="none" stroke="#ffb347" stroke-width="3"/></svg><small>兩手都只伸出食指，其餘手指握起；兩根食指尖碰在一起（像∧）。需先在技能樹解鎖。</small>
+      <div id="sealDbg" class="dbg">開鏡頭後這裡會顯示偵測狀態</div></div>
+    <div class="g"><b>抓彈弓／抓敵人</b><span class="emo">✊</span><small>握拳。游標在敵人上握拳＝抓敵人，拖到彈射台裝填。</small></div>
+    <div class="g"><b>發射</b><span class="emo">🖐️</span><small>張開手。</small></div>
+    <div class="g"><b>防護罩</b><span class="emo">🤚🤚</span><small>兩手張開、手背朝鏡頭並排靠在一起，一起左右移動。</small></div>
+  </div>
+  <h3>靈敏度</h3>
+  <div id="sensBox">
+    <label>左右靈敏度<span id="sxV">100%</span></label><input type="range" id="sx" min="80" max="120" step="1" value="100">
+    <label>上下靈敏度<span id="syV">100%</span></label><input type="range" id="sy" min="80" max="120" step="1" value="100">
+  </div>
+  <div id="devBox" style="display:none">
+  <h3 id="tuneH">設計師後台（版本 17:20）<span>▾</span></h3><div class="body"><div id="tuneRows"></div>
+  <button id="tuneCopy">複製數值</button><button class="ghost" id="tuneReset">恢復預設</button>
+  <p id="earSt" style="color:#a99fca;margin:8px 0 0;white-space:pre-line"></p></div></div></div>
+<div id="miniWrap"><div id="miniBar">手部偵測（拖曳移動・右下角縮放）</div><canvas id="mini"></canvas></div>
+<button id="miniBtn">手部小窗：開</button>
+<div id="touchUI"><button id="tShield">按住開盾<small>按住左右滑動</small></button><button id="tSeal">結印</button></div>
+<button id="panelBtn">☰</button>
+<div id="hud">滑鼠／觸控：按住下方棉花糖往後拉，放開發射。F：結印（解鎖後）。按住右鍵：防護罩（跟著滑鼠左右移）。沒有時間限制，怪物打完就結束。<br>手勢：任何位置握拳＝抓住彈弓並自動往後拉蓄力，手左右移＝把彈弓往左右拉（射向反方向），張開手＝發射；兩手張開、手背朝鏡頭靠在一起＝防護罩，一起左右移＝移動防護罩；雙手只伸食指（其餘握起）、食指尖相碰＝結印。</div>
+
+<div class="panel on" id="pTree"><div class="card">
+  <h2>技能樹</h2>
+  <p>碎片：<span id="shards">0</span>　最佳擊殺：<span id="best">0</span></p>
+  <div id="ups"></div>
+  <div class="row">
+    <button id="go">開始戰鬥</button>
+    <button class="ghost" id="cambtn">開啟手勢鏡頭</button>
+    <button class="ghost" id="earbtn">校正範圍</button>
+    <button class="ghost" id="reset">重置進度</button>
+  </div>
+  <p id="camst" style="font-size:12px"></p>
+</div></div>
+
+<div class="panel" id="pCal"><div class="card">
+  <h2>校正範圍</h2>
+  <p id="calMsg" class="calmsg">調整鏡頭，確保黃框在鏡頭內後按下「確認」鍵。<span class="hint pc">（<svg class="ico" viewBox="0 0 24 32"><rect x="3" y="2" width="18" height="28" rx="9" fill="none" stroke="#e6defa" stroke-width="2"/><path class="lbtn" d="M12 3 v11 H4 V11 A8 8 0 0 1 12 3z" fill="#ffd36b"/><line x1="12" y1="2" x2="12" y2="14" stroke="#e6defa" stroke-width="2"/></svg> 或 <kbd class="key">Enter</kbd>）</span><span class="hint mobile">（<svg class="ico tap" viewBox="0 0 32 32"><circle class="ripple" cx="16" cy="9" r="6" fill="none" stroke="#ffd36b" stroke-width="2"/><path d="M14 9 v13 l-3-3 -2 2 6 7 h8 l2-9 -6-2 v-8 a2 2 0 0 0-5 0z" fill="#ffe2c4" stroke="#2a1030" stroke-width="1.2"/></svg>）</span></p>
+  <canvas id="calCv" width="320" height="240"></canvas>
+  <p id="calSt" style="font-size:12px"></p>
+  <div class="row"><button id="calOk" disabled>確認</button><button class="ghost" id="calCancel">取消</button></div>
+</div></div>
+<div class="panel" id="pEnd"><div class="card">
+  <h2 id="endT">能量耗盡</h2>
+  <p id="endP"></p>
+  <div class="row"><button id="toTree">回技能樹</button></div>
+</div></div>
+
+<script type="module">
+const $=id=>document.getElementById(id);
+const cv=$("cv"),cx=cv.getContext("2d");
+const SW=540,SH=900,Z=1.5,W=SW*Z,H=SH*Z,TAU=Math.PI*2; // SW/SH＝螢幕（介面）尺寸；W/H＝戰場世界尺寸（鏡頭拉遠 Z 倍）
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=(a,b)=>a+Math.random()*(b-a),hyp=Math.hypot;
+let S=1;
+const TUNE_DEF={avgGap:2,jitter:0.4,burstChance:0.15,queueMax:5,speed:140,selfMin:15,selfMax:30,chargeTime:1.2,shieldW:130,earExtra:20,downShift:40};
+const TUNE_ROWS=[["avgGap","平均間隔（秒／發）",0.5,5,0.1],["jitter","間隔隨機幅度（±秒）",0,1.5,0.1],["burstChance","偶爾密集機率",0,0.5,0.01],
+ ["queueMax","攻擊佇列上限",1,10,1],["speed","敵人子彈速度",60,400,10],["selfMin","敵人自身攻擊間隔：最短",2,40,1],["selfMax","敵人自身攻擊間隔：最長",2,60,1],
+ ["chargeTime","蓄滿時間（秒，Lv0）",0.3,3,0.1],["shieldW","防護罩寬度",60,300,10],["earExtra","耳朵外擴（左右各 %，以耳距為基準）",0,150,5],["downShift","上緣（下巴）往下壓（%，胸口不動）",0,90,5]];
+let TUNE={...TUNE_DEF,...JSON.parse(localStorage.getItem("shurikenTune")||"{}")};
+if(!TUNE.v2){TUNE.downShift=TUNE_DEF.downShift;TUNE.v2=1;}
+function resize(){S=Math.min(innerWidth/SW,innerHeight/SH)*(matchMedia("(pointer:coarse)").matches?1:0.98);cv.width=SW*S*devicePixelRatio;cv.height=SH*S*devicePixelRatio;cv.style.width=SW*S+"px";cv.style.height=SH*S+"px";}
+addEventListener("resize",resize);resize();
+
+// ---------- progress / skill tree ----------
+const UPS=[
+ {k:"atk",n:"攻擊力",d:l=>`每發傷害 ${2+l}`,max:20,cost:l=>Math.round(8*1.45**l)},
+ {k:"draw",n:"拉弓速度",d:l=>`蓄滿約 ${(TUNE.chargeTime/(1+0.25*l)).toFixed(2)} 秒`,max:10,cost:l=>Math.round(10*1.5**l)},
+ {k:"energy",n:"生命上限",d:l=>`生命 ${5+l}`,max:10,cost:l=>Math.round(12*1.5**l)},
+ {k:"jelly",n:"軟糖星手裡劍",d:l=>l?`每 ${jellyEvery(l)} 發出現 1 發，命中後轉向下一隻敵人`:"解鎖：每隔幾發出現會連續轉向打敵人的手裡劍",max:5,cost:l=>Math.round(25*1.8**l)},
+ {k:"bounce",n:"軟糖星連鎖次數",d:l=>`命中後再轉向 ${2+l} 次`,max:6,cost:l=>Math.round(20*1.6**l),req:"jelly"},
+ {k:"seal",n:"結印：火焰",d:l=>l?`冷卻 ${sealCd(l)} 秒；接下來 3 發附火焰，命中向四斜角噴火焰彈`:"解鎖：結印強化接下來 3 發",max:5,cost:l=>Math.round(40*1.7**l)},
+];
+const jellyEvery=l=>Math.max(2,7-l);
+const sealCd=l=>Math.max(8,20-3*(l-1));
+let P=JSON.parse(localStorage.getItem("shurikenProto")||"null")||{shards:0,best:0,lv:{}};
+const lv=k=>P.lv[k]||0;
+function save(){localStorage.setItem("shurikenProto",JSON.stringify(P));}
+function drawTree(){
+  $("shards").textContent=P.shards;$("best").textContent=P.best;
+  $("ups").innerHTML="";
+  for(const u of UPS){
+    const l=lv(u.k),c=u.cost(l),locked=u.req&&!lv(u.req),maxed=l>=u.max;
+    const el=document.createElement("div");el.className="up";
+    el.innerHTML=`<div><b>${u.n}　Lv${l}</b><small>${locked?"需先解鎖軟糖星":u.d(l)}</small></div>`;
+    const b=document.createElement("button");b.textContent=maxed?"滿級":`${c} 碎片`;
+    b.disabled=maxed||locked||P.shards<c;
+    b.onclick=()=>{P.shards-=c;P.lv[u.k]=l+1;save();drawTree();};
+    el.appendChild(b);$("ups").appendChild(el);
+  }
+}
+$("reset").onclick=()=>{P={shards:0,best:0,lv:{}};save();drawTree();};
+$("go").onclick=()=>{$("pTree").classList.remove("on");startRun();};
+$("toTree").onclick=()=>{G=null;$("pEnd").classList.remove("on");$("pTree").classList.add("on");drawTree();};
+drawTree();
+
+// ---------- audio ----------
+let ac;function au(){if(!ac)try{ac=new AudioContext()}catch{}return ac}
+function tone(f0,f1,d,g=0.15,type="sine"){const a=au();if(!a)return;const o=a.createOscillator(),v=a.createGain(),t=a.currentTime;o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(Math.max(30,f1),t+d);v.gain.setValueAtTime(g,t);v.gain.exponentialRampToValueAtTime(0.001,t+d);o.connect(v).connect(a.destination);o.start(t);o.stop(t+d);}
+
+// ---------- game state ----------
+const L={x:W/2,y:H-130}; // launcher anchor（世界座標）
+// 敵人攻擊參數（可調）
+const ATK={queueMax:5,avgGap:2,jitter:0.4,burstChance:0.15,burstGap:[0.4,0.7],selfMin:15,selfMax:30,speed:140};
+function applyTune(){for(const k of ["avgGap","jitter","burstChance","queueMax","speed","selfMin","selfMax"])ATK[k]=TUNE[k];SH_W=TUNE.shieldW;localStorage.setItem("shurikenTune",JSON.stringify(TUNE));}
+function buildTune(){
+  const box=$("tuneRows");box.innerHTML="";
+  for(const [k,n,mn,mx,st] of TUNE_ROWS){
+    const lab=document.createElement("label");lab.innerHTML=`${n}<span>${TUNE[k]}</span>`;
+    const inp=document.createElement("input");inp.type="range";inp.min=mn;inp.max=mx;inp.step=st;inp.value=TUNE[k];
+    inp.oninput=()=>{TUNE[k]=+inp.value;lab.querySelector("span").textContent=TUNE[k];applyTune();if(k==="chargeTime")drawTree();if(k==="earExtra")earText();};
+    box.appendChild(lab);box.appendChild(inp);
+  }
+}
+$("tuneH").onclick=()=>$("tune").classList.toggle("min");
+$("gestH").onclick=()=>$("tune").classList.toggle("gmin");
+$("tuneCopy").onclick=()=>{const t=JSON.stringify(TUNE);navigator.clipboard?.writeText(t);$("earSt").textContent="已複製："+t;};
+$("tuneReset").onclick=()=>{TUNE={...TUNE_DEF};applyTune();buildTune();drawTree();};
+// 防禦頻率控制：平均每 avgGap 秒 1 發。平常 2±0.4 秒；15% 機率出現「緊接一發」（0.4～0.7 秒），
+// 少掉的時間會加到下一個間隔補回來，所以長期一定維持平均 2 秒一發。
+let atkDebt=0;
+const atkGap=()=>{
+  if(atkDebt===0&&Math.random()<ATK.burstChance){const g=rnd(...ATK.burstGap);atkDebt=ATK.avgGap-g;return g;}
+  const g=ATK.avgGap+rnd(-ATK.jitter,ATK.jitter)+atkDebt;atkDebt=0;return g;};
+const THROW_E=0.25; // 擲出敵人的彈性（低）
+const MAXPULL=170,SH_Y=L.y-75,DANGER_Y=L.y-110;let SH_W=130;
+applyTune();buildTune();
+let G=null;
+function startRun(){
+  G={t:0,energy:5+lv("energy"),shield:{on:false,x:W/2,startX:W/2,handX:0,off:0},kills:0,earned:0,wave:0,shots:0,
+     shur:[],fire:[],eb:[],parts:[],nums:[],enemies:[],
+     grab:false,px:L.x,py:L.y,charge:0,reload:0,
+     blob:{x:0,y:0,vx:0,vy:0}, // launcher deform offset (spring)
+     sealCd:0,sealShots:0,shake:0,over:false,
+     form:{dir:1,step:0,timer:0}};
+  spawnWave();
+}
+const COLORS=["#ff7aa8","#ffb86b","#8ee3a0","#7fc8ff","#c79bff"];
+function spawnWave(){
+  G.wave++;const cols=11,rows=5,hpMul=1+0.35*(G.wave-1);
+  G.enemies=[];G.form.dir=1;G.form.timer=0;
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    const hp=Math.round((r<2?5:3)*hpMul);const fx0=W/2-(cols-1)*30;
+    G.enemies.push({x:fx0+c*60,y:150+r*58,r:20,hp,max:hp,row:r,col:c,flash:0,sq:0,val:r<2?2:1,color:COLORS[r%COLORS.length]});
+  }
+  G.total=G.enemies.length;G.atkQ=[];G.atkGap=1.5;atkDebt=0;for(const e of G.enemies)e.atkT=rnd(1,ATK.selfMax);
+}
+// 蓄力：滿＝2 倍大小、100% 傷害；≥50%＝原大小；<50%＝一半大小。傷害以 10% 為一格遞減（最低 10%）
+function chargeStep(c){return c>=0.999?1:Math.max(0.1,Math.floor(c*10+1e-6)/10);}
+function chargeDmg(c){return chargeStep(c);}
+function chargeSize(c){return c>=0.999?2:c>=0.5?1:0.5;}
+function nextIsJelly(){const l=lv("jelly");return l>0&&(G.shots+1)%jellyEvery(l)===0;}
+function fire(){
+  const dx=L.x-G.px,dy=L.y-G.py,d=hyp(dx,dy);
+  if(d<25){if(G.held){dropHeld();return;}G.grab=false;G.auto=false;G.charge=0;return;}
+  if(G.held){ // 擲出抓來的敵人：撞擊傷害＝手裡劍傷害
+    const e=G.held,ch=G.charge,sp=(650+450*ch)*Z;G.held=null;
+    e.held=false;e.thrown=true;e.impacted=false;e.x=L.x;e.y=L.y-10;e.vx=dx/d*sp;e.vy=dy/d*sp;e.tdmg=(2+lv("atk"))*chargeDmg(ch);e.hitCd=new Map();
+    G.blob.vx+=dx*8;G.blob.vy+=dy*8;G.grab=false;G.auto=false;G.ang=0;G.charge=0;G.reload=0.3;tone(220,120,0.2,0.2,"square");return;
+  }
+  G.shots++;
+  const jelly=lv("jelly")>0&&G.shots%jellyEvery(lv("jelly"))===0;
+  const ch=G.charge,sp=(700+500*ch)*Z;
+  const fireOn=G.sealShots>0;if(fireOn)G.sealShots--;
+  G.shur.push({x:L.x,y:L.y-10,vx:dx/d*sp,vy:dy/d*sp,dmg:(2+lv("atk"))*chargeDmg(ch),size:chargeSize(ch),jelly,bounces:jelly?2+lv("bounce"):0,fire:fireOn,rot:0,stuck:null,hitSet:new Set(),life:4});
+  G.blob.vx+=dx*8;G.blob.vy+=dy*8; // recoil wobble
+  G.grab=false;G.auto=false;G.ang=0;G.charge=0;G.reload=0.3;
+  tone(jelly?500:300,jelly?900:120,0.18,0.2,jelly?"triangle":"square");
+}
+const GRAB_MUL=2; // 抓取判定範圍倍數；範圍內多隻時取最靠近游標中心的
+const active=e=>!e.dead&&!e.held&&!e.thrown;
+function enemyAt(x,y){let best=null,bd=1e9;for(const e of G.enemies){if(!active(e))continue;const d=hyp(e.x-x,e.y-y);if(d<(e.r+14)*GRAB_MUL&&d<bd){bd=d;best=e;}}return best;}
+// 抓敵人：先「搬運」（敵人跟著手／游標移動），拉到防護罩線以下就裝填並開始集氣
+const LOAD_R=70;
+function carryTo(x,y){const e=G.held;e.x+=(x-e.x)*0.5;e.y+=(y-e.y)*0.5;
+  if(e.y>SH_Y){G.carry=false;G.grab=true;G.px=L.x;G.py=L.y;G.charge=0;grabFlash=0.4;tone(500,800,0.1,0.18,"triangle");return true;}return false;}
+function dropHeld(){const e=G.held;if(!e)return;e.held=false;e.thrown=true;e.impacted=true;e.vx=e.vy=0;e.tdmg=0;e.hitCd=new Map();G.held=null;G.carry=false;G.grab=false;G.auto=false;G.charge=0;}
+function grabEnemy(e){G.held=e;e.held=true;G.carry=true;G.atkQ=G.atkQ.filter(q=>q!==e);tone(380,700,0.12,0.18,"triangle");
+  for(let i=0;i<10;i++)G.parts.push({x:e.x,y:e.y,vx:rnd(-120,120),vy:rnd(-120,120),life:0.4,c:"#ffd36b",s:rnd(2,4)});}
+function trySeal(){
+  if(!G||G.over||!lv("seal")||G.sealCd>0)return;
+  G.sealCd=sealCd(lv("seal"));G.sealShots=3;
+  for(let i=0;i<30;i++)G.parts.push({x:L.x,y:L.y,vx:rnd(-300,300),vy:rnd(-400,0),life:0.6,c:"#ff9b3d",s:rnd(3,7)});
+  tone(200,800,0.4,0.25,"sawtooth");
+}
+function hitEnemy(e,dmg,s){
+  e.hp-=dmg;e.flash=0.12;e.sq=1;
+  G.nums.push({x:e.x+rnd(-8,8),y:e.y-20,v:Math.round(dmg*10)/10,life:0.7});
+  for(let i=0;i<6;i++)G.parts.push({x:e.x,y:e.y,vx:rnd(-160,160),vy:rnd(-160,160),life:0.35,c:e.color,s:rnd(2,5)});
+  tone(700,300,0.06,0.08);
+  if(e.hp<=0&&!e.dead){
+    e.dead=true;G.kills++;G.earned+=e.val;G.shake=Math.min(8,G.shake+3);
+    for(let i=0;i<16;i++)G.parts.push({x:e.x,y:e.y,vx:rnd(-260,260),vy:rnd(-260,260),life:0.6,c:e.color,s:rnd(3,7)});
+    G.parts.push({x:e.x,y:e.y,vx:0,vy:-60,life:0.8,c:"#7ff0d8",s:0,txt:"+"+e.val});
+    tone(400,1200,0.1,0.1,"triangle");
+  }
+  if(s&&s.fire&&!s.firedOnce){ // fire bolts to 4 diagonals
+    s.firedOnce=!s.jelly; // jelly fire star can emit on every bounce hit
+    for(const [ax,ay] of [[-1,-1],[1,-1],[-1,1],[1,1]])G.fire.push({x:e.x,y:e.y,vx:ax*420,vy:ay*420,range:95,trav:0,dmg:(2+lv("atk"))*0.6,hit:new Set([e])});
+  }
+}
+
+// ---------- input: pointer ----------
+function toGame(ev){const r=cv.getBoundingClientRect();return{x:(ev.clientX-r.left)/S*Z,y:(ev.clientY-r.top)/S*Z};}
+cv.addEventListener("pointerdown",ev=>{
+  if(ev.button===2){if(G&&!G.over){G.shield.on=true;G.shield.mouse=true;G.shield.x=clamp(toGame(ev).x,SH_W/2,W-SH_W/2);}return;}
+  au();const p=toGame(ev);
+  if(!G||G.over||G.reload>0)return;
+  const e=enemyAt(p.x,p.y);
+  if(e){grabEnemy(e);cv.setPointerCapture(ev.pointerId);}
+  else if(hyp(p.x-L.x,p.y-L.y)<90){G.grab=true;G.mouseRel=null;G.px=p.x;G.py=p.y;grabFlash=0.4;cv.setPointerCapture(ev.pointerId);}
+});
+cv.addEventListener("pointermove",ev=>{if(!G)return;const p=toGame(ev);if(G.carry&&G.held){if(carryTo(p.x,p.y))G.mouseRel={x:p.x,y:p.y};}else if(G.grab){if(G.mouseRel){G.px=L.x+(p.x-G.mouseRel.x);G.py=L.y+(p.y-G.mouseRel.y);}else{G.px=p.x;G.py=p.y;}}if(G.shield.mouse)G.shield.x=clamp(p.x,SH_W/2,W-SH_W/2);});
+cv.addEventListener("pointerup",ev=>{if(G&&G.carry&&!pinching){dropHeld();return;}if(G&&G.shield.mouse&&ev.button===2){G.shield.on=false;G.shield.mouse=false;return;}if(G&&G.grab&&!pinching)fire();});
+cv.addEventListener("contextmenu",e=>e.preventDefault());
+addEventListener("keydown",e=>{if(e.key==="f"||e.key==="F")trySeal();});
+// 手機觸控按鈕：按住開盾（手指左右滑動移動防護罩）、結印
+$("panelBtn").onclick=()=>$("tune").classList.toggle("open");
+{const b=$("tShield");
+ const moveTo=ev=>{if(!G)return;const r=cv.getBoundingClientRect();G.shield.x=clamp((ev.clientX-r.left)/S*Z,SH_W/2,W-SH_W/2);};
+ b.addEventListener("pointerdown",ev=>{ev.preventDefault();if(!G||G.over)return;au();b.setPointerCapture(ev.pointerId);G.shield.on=true;G.shield.mouse=true;if(G.held)dropHeld();G.grab=false;moveTo(ev);});
+ b.addEventListener("pointermove",ev=>{if(G&&G.shield.mouse)moveTo(ev);});
+ const off=()=>{if(G){G.shield.on=false;G.shield.mouse=false;}};
+ b.addEventListener("pointerup",off);b.addEventListener("pointercancel",off);}
+$("tSeal").addEventListener("pointerdown",ev=>{ev.preventDefault();au();trySeal();});
+
+// ---------- input: hands (MediaPipe) ----------
+const MP="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3";
+const MODEL="https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+function sealDbg(t,on){const el=$("sealDbg");if(el&&el.textContent!==t)el.textContent=t;el&&el.parentElement.classList.toggle("on",!!on);}
+let rawHist=[],sealPose=false,cursor=null,landmarker=null,handMode=false,hand=null,pinching=false,sealArmed=true,allHands=[],handState="",grabStart=null,grabFlash=0;
+let CAL=null,calib=null,fistHold=0;
+const GRAB_R=110;
+const CAL_T=[{n:"發射點",x:W/2,y:790},{n:"左上角",x:40,y:60},{n:"右上角",x:W-40,y:60}];
+function mapHand(c){
+  if(!CAL)return{x:c.x*W,y:c.y*H};
+  const A=CAL.A;return{x:A[0]*c.x+A[1]*c.y+A[2],y:A[3]*c.x+A[4]*c.y+A[5]};
+}
+function solveCal(cs){ // affine from 3 camera points to 3 game targets
+  const [c1,c2,c3]=cs,[g1,g2,g3]=CAL_T;
+  const a=c2.x-c1.x,b=c3.x-c1.x,c=c2.y-c1.y,d=c3.y-c1.y,det=a*d-b*c;
+  if(Math.abs(det)<1e-4)return null;
+  const ia=d/det,ib=-b/det,ic=-c/det,id=a/det; // inverse of [[a,b],[c,d]]
+  const gx2=g2.x-g1.x,gx3=g3.x-g1.x,gy2=g2.y-g1.y,gy3=g3.y-g1.y;
+  const m00=gx2*ia+gx3*ic,m01=gx2*ib+gx3*id,m10=gy2*ia+gy3*ic,m11=gy2*ib+gy3*id;
+  return{A:[m00,m01,g1.x-m00*c1.x-m01*c1.y,m10,m11,g1.y-m10*c1.x-m11*c1.y]};
+}
+function calibStep(wasFist){
+  const t=CAL_T[calib.i];
+  if(pinching){fistHold+=1/30;}else fistHold=0;
+  calib.prog=Math.min(1,fistHold/0.6);
+  handState=`校正 ${calib.i+1}/3：手放在舒服的位置代表「${t.n}」，握拳不動 0.6 秒`;
+  if(fistHold>=0.6&&!calib.lock){
+    calib.pts.push({...hand.mid});calib.lock=true;tone(600,900,0.1,0.15,"triangle");
+    calib.i++;
+    if(calib.i>=3){const r=solveCal(calib.pts);
+      if(r){CAL=r;localStorage.setItem("shurikenCal",JSON.stringify(r));handState="校正完成";}else handState="三點太接近，請重做";
+      setTimeout(()=>{calib=null;$("pTree").classList.add("on");drawTree();},700);}
+  }
+  if(!pinching)calib.lock=false;
+}
+const _unusedCal=()=>{
+  if(!handMode){$("camst").textContent="請先開啟手勢鏡頭，再做校正。";return;}
+  calib={i:0,pts:[],prog:0,lock:false};fistHold=0;$("pTree").classList.remove("on");
+};
+const CONN=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const video=$("cam");
+let EAR_RAW=JSON.parse(localStorage.getItem("shurikenEar")||"null");
+// 實際使用的寬度＝兩耳外側各再往外擴「耳距 × earExtra%」
+// 玩家靈敏度（80%～120%，100%＝校正後範圍）：靈敏度越高，需要的手部移動範圍越小（範圍 ÷ 靈敏度，以中心縮放）
+const SENS=JSON.parse(localStorage.getItem("shurikenSens")||'{"x":100,"y":100}');
+const EARX=()=>{if(!EAR_RAW)return null;const w=EAR_RAW.max-EAR_RAW.min,ex=w*TUNE.earExtra/100;
+  const c=(EAR_RAW.min+EAR_RAW.max)/2,h=(w/2+ex)/(SENS.x/100);return{min:c-h,max:c+h};};
+for(const k of ["x","y"]){const inp=$("s"+k),lab=$("s"+k+"V");inp.value=SENS[k];lab.textContent=SENS[k]+"%";
+  inp.oninput=()=>{SENS[k]=+inp.value;lab.textContent=SENS[k]+"%";localStorage.setItem("shurikenSens",JSON.stringify(SENS));earText();};}
+// 設計師後台：網址加 ?dev 或按 ` 鍵開關
+const devOn=v=>{$("devBox").style.display=v?"block":"none";};
+devOn(location.search.includes("dev"));
+addEventListener("keydown",e=>{if(e.key==="`")devOn($("devBox").style.display==="none");});
+function earText(){const E=EARX();
+  const w=E?`寬度：兩耳外側各擴 ${TUNE.earExtra}%＝鏡頭 ${(E.min*100).toFixed(0)}%～${(E.max*100).toFixed(0)}%`:"寬度：未校正（防護罩用相對移動）";
+  const h=EAR_RAW&&EAR_RAW.top!=null?`高度：下巴 ${(EAR_RAW.top*100).toFixed(0)}%～胸口 ${(EAR_RAW.bottom*100).toFixed(0)}%（鏡頭）`:"高度：未校正 → 請按技能樹頁「校正範圍」";
+  $("earSt").textContent=w+"\n"+h;$("camst").textContent=$("camst").textContent||h;}
+earText();
+$("earbtn").onclick=()=>{
+  if(!handMode){$("camst").textContent="請先開啟手勢鏡頭，再校正範圍。";return;}
+  $("pTree").classList.remove("on");$("pCal").classList.add("on");runCal();
+};
+let poseLm=null,calRun=0,calLast=[];
+function closeCal(){calRun++;$("pCal").classList.remove("on");$("pTree").classList.add("on");drawTree();}
+$("calCancel").onclick=closeCal;
+function confirmCal(){
+  if($("calOk").disabled)return;
+  const xs=calLast,med=k=>xs.map(v=>v[k]).sort((p,q)=>p-q)[xs.length>>1];
+  EAR_RAW={min:med(0),max:med(1),top:med(2),bottom:med(3)};
+  localStorage.setItem("shurikenEar",JSON.stringify(EAR_RAW));earText();closeCal();
+}
+$("calOk").onclick=confirmCal;
+addEventListener("keydown",e=>{if(e.key==="Enter"&&$("pCal").classList.contains("on"))confirmCal();});
+function calRect(v){const w=v[1]-v[0],ex=w*TUNE.earExtra/100,sh=(v[3]-v[2])*TUNE.downShift/100;return{x0:v[0]-ex,x1:v[1]+ex,y0:v[2]+sh,y1:v[3]};}
+function drawCal(v,ok){
+  const c=$("calCv"),x=c.getContext("2d"),Wc=c.width,Hc=c.height;
+  x.fillStyle="#000";x.fillRect(0,0,Wc,Hc);x.strokeStyle="#ffffff55";x.lineWidth=2;x.strokeRect(1,1,Wc-2,Hc-2);
+  if(!v)return;const r=calRect(v);
+  x.fillStyle=ok?"rgba(80,255,140,.35)":"rgba(255,90,90,.3)";x.fillRect(r.x0*Wc,r.y0*Hc,(r.x1-r.x0)*Wc,(r.y1-r.y0)*Hc);
+  x.strokeStyle="#ffd36b";x.lineWidth=3;x.strokeRect(r.x0*Wc,r.y0*Hc,(r.x1-r.x0)*Wc,(r.y1-r.y0)*Hc);
+}
+async function runCal(){
+  const run=++calRun;calLast=[];$("calOk").disabled=true;$("calSt").textContent="載入偵測中…";drawCal(null);
+  try{
+    if(!poseLm){const {PoseLandmarker,FilesetResolver}=await import(MP);const files=await FilesetResolver.forVisionTasks(MP+"/wasm");
+      poseLm=await PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",delegate:"GPU"},runningMode:"VIDEO",numPoses:1});}
+    while(run===calRun){
+      await new Promise(r=>requestAnimationFrame(r));
+      const res=poseLm.detectForVideo(video,performance.now());const lm=res.landmarks&&res.landmarks[0];
+      let v=null;
+      if(lm&&lm[7]&&lm[8]&&lm[11]&&lm[12]){const a=1-lm[7].x,b=1-lm[8].x;
+        // 下巴≈嘴角再往下（嘴到鼻距離 ×1.2）；胸口≈肩膀線再往下半個肩寬
+        const mouthY=(lm[9].y+lm[10].y)/2,chin=mouthY+(mouthY-lm[0].y)*1.2;
+        const shY=(lm[11].y+lm[12].y)/2,shW=Math.abs(lm[11].x-lm[12].x),chest=shY+shW*0.5;
+        v=[Math.min(a,b),Math.max(a,b),chin,chest];}
+      const r=v&&calRect(v),ok=!!(r&&r.x0>0&&r.x1<1&&r.y0>0&&r.y1<1);
+      if(ok){calLast.push(v);if(calLast.length>30)calLast.shift();}else calLast=[];
+      $("calOk").disabled=!(ok&&calLast.length>=10);
+      $("calSt").textContent=!v?"沒有偵測到人":ok?"":"黃框超出鏡頭";
+      drawCal(v,ok);
+    }
+  }catch(e){$("calSt").textContent="偵測失敗："+(e.message||e);}
+}
+
+$("cambtn").onclick=async()=>{
+  $("cambtn").disabled=true;$("camst").textContent="載入手部辨識模型中…";
+  try{
+    const {HandLandmarker,FilesetResolver}=await import(MP);
+    const files=await FilesetResolver.forVisionTasks(MP+"/wasm");
+    const o=d=>({baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:"VIDEO",numHands:2});
+    try{landmarker=await HandLandmarker.createFromOptions(files,o("GPU"));}catch{landmarker=await HandLandmarker.createFromOptions(files,o("CPU"));}
+    video.srcObject=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:"user"}});
+    await video.play();handMode=true;applyMini();
+    $("camst").textContent="鏡頭運作中：任何位置握拳＝抓住彈弓並自動往後拉，手往右＝往右拉（射向左），張開手發射；雙手只伸食指、其餘握起、食指尖相碰＝結印。";$("cambtn").textContent="鏡頭運作中";
+  }catch(e){$("cambtn").disabled=false;$("camst").textContent="無法啟動鏡頭："+(e.message||e)+"（請用 Chrome／Edge、允許相機、連網）";}
+};
+let lastVT=-1;
+function readHands(){
+  const EAR=EARX();
+  if(!landmarker||video.readyState<2||video.currentTime===lastVT)return;
+  lastVT=video.currentTime;
+  const res=landmarker.detectForVideo(video,performance.now());
+  const hs=(res.landmarks||[]).map(lm=>{
+    const p=lm.map(q=>({x:1-q.x,y:q.y}));
+    const size=hyp(p[0].x-p[9].x,p[0].y-p[9].y)||0.1;
+    const d0=i=>hyp(p[i].x-p[0].x,p[i].y-p[0].y);
+    let nExt=0;const ext=[];for(const [tip,pip] of [[8,6],[12,10],[16,14],[20,18]]){const x=d0(tip)>d0(pip)*1.15;ext.push(x);if(x)nExt++;}
+    const indexOnly=ext[0]&&!ext[1]&&!ext[2]&&!ext[3]; // 只伸食指
+    const palm={x:p[0].x,y:p[0].y}; // 手掌根部（手腕點 0）：握拳時最不會跑動
+    return{p,size,nExt,indexOnly,mid:palm};
+  });
+  sealPose=false;
+  if(hs.length<2)sealDbg(`看到 ${hs.length} 隻手（結印要兩隻手都入鏡）`,false);
+  if(hs.length>=2){ // 結印（忍者印）：雙手只伸出食指，其餘手指握起，兩根食指尖靠在一起
+    const d=hyp(hs[0].p[8].x-hs[1].p[8].x,hs[0].p[8].y-hs[1].p[8].y)/((hs[0].size+hs[1].size)/2);
+    sealPose=hs[0].indexOnly&&hs[1].indexOnly&&d<0.6;
+    sealDbg(`手 1：${hs[0].indexOnly?"✓ 只伸食指":"✗ 伸直 "+hs[0].nExt+" 指"}\n手 2：${hs[1].indexOnly?"✓ 只伸食指":"✗ 伸直 "+hs[1].nExt+" 指"}\n食指尖距離：${d.toFixed(2)}（要 < 0.6）${sealPose?"\n→ 結印！":""}`,sealPose);
+    if(sealPose&&sealArmed){trySeal();sealArmed=false;} else if(!sealPose&&d>0.9)sealArmed=true;
+  }
+  allHands=hs;
+  if(G&&!G.over&&!G.shield.mouse){
+    let ok=false,midX=0;
+    if(hs.length>=2){
+      const [a,b]=hs[0].mid.x<hs[1].mid.x?[hs[0],hs[1]]:[hs[1],hs[0]]; // a=畫面左、b=畫面右
+      const open=a.nExt>=3&&b.nExt>=3;
+      const inward=a.p[4].x<a.p[17].x&&b.p[4].x>b.p[17].x;   // 實測：手背朝鏡頭時，畫面上大拇指朝外側
+      const near=(b.mid.x-a.mid.x)/((a.size+b.size)/2)<2.6;
+      ok=open&&inward&&near;midX=(a.p[17].x+b.p[17].x)/2; // 兩掌接觸線（小指側）中點
+    }
+    const sh=G.shield;
+    if(ok){sh.off=0;if(!sh.on){sh.on=true;sh.handX=midX;sh.startX=sh.x;if(G.held)dropHeld();G.grab=false;G.auto=false;G.charge=0;tone(300,600,0.15,0.12,"sine");}
+      sh.x=EAR?clamp((midX-EAR.min)/(EAR.max-EAR.min)*W,SH_W/2,W-SH_W/2)  // 兩耳之間＝畫面寬
+              :clamp(sh.startX+(midX-sh.handX)/0.3*(W/2),SH_W/2,W-SH_W/2);}
+    else if(sh.on){sh.off+=1/30;if(sh.off>0.2)sh.on=false;}
+    if(sh.on){handState="防護罩！雙手一起左右移動來擋子彈";return;}
+  }
+  hand=hs[0]||null;
+  if(!hand){handState="沒看到手：把手舉到鏡頭前";if(G&&G.grab&&pinching)fire();pinching=false;fistHold=0;return;}
+  const wasFist=pinching;
+  if(sealPose){handState="結印！";return;}
+  if(!pinching&&hand.nExt<=1)pinching=true; else if(pinching&&hand.nExt>=3)pinching=false;
+  const g=mapHand(hand.mid);hand.gx=g.x;hand.gy=g.y;
+  if(calib){calibStep(wasFist);return;}
+  if(!G||G.over){handState="看到手";return;}
+  // 場上游標：左右用耳朵寬度（未校正則整個鏡頭寬），上下用鏡頭 15%～75%
+  let VT=EAR_RAW&&EAR_RAW.top!=null?EAR_RAW.top:0.15,VB=EAR_RAW&&EAR_RAW.bottom!=null?EAR_RAW.bottom:0.75; // 下巴＝畫面頂、胸口＝畫面底
+  VT+=(VB-VT)*TUNE.downShift/100; // 只把上緣（下巴）往下壓，胸口不動，手不用舉那麼高
+  {const c=(VT+VB)/2,h=(VB-VT)/2/(SENS.y/100);VT=c-h;VB=c+h;} // 上下靈敏度
+  const rawC0={x:EAR?clamp((hand.mid.x-EAR.min)/(EAR.max-EAR.min),0,1)*W:hand.mid.x*W,y:clamp((hand.mid.y-VT)/(VB-VT),0,1)*H};
+  rawHist.push(rawC0);if(rawHist.length>6)rawHist.shift();
+  const rawC={x:rawHist.reduce((a,v)=>a+v.x,0)/rawHist.length,y:rawHist.reduce((a,v)=>a+v.y,0)/rawHist.length};
+  // 平滑（去抖動）：先取最近 6 次偵測平均，再做自適應平滑；移動小於 8px 不動
+  if(!cursor)cursor={...rawC};
+  {const dx=rawC.x-cursor.x,dy=rawC.y-cursor.y,d=hyp(dx,dy);
+   if(d>8){const k=clamp(0.04+d/500,0.04,0.3);cursor={x:cursor.x+dx*k,y:cursor.y+dy*k};}}
+  if(pinching&&!wasFist){
+    const e=G.reload<=0?enemyAt(cursor.x,cursor.y):null;
+    if(e){grabEnemy(e);}
+    else if(G.reload<=0){G.grab=true;grabStart={x:g.x,y:g.y};G.px=L.x;G.py=L.y;grabFlash=0.4;tone(500,700,0.08,0.15,"triangle");}
+  } else if(!pinching&&wasFist){if(G.carry)dropHeld();else if(G.grab)fire();}
+  if(G.carry&&G.held&&pinching){if(carryTo(cursor.x,cursor.y))grabStart={x:g.x,y:g.y};}
+  if(G.grab){ // 握住期間自動慢慢往後拉；只看左右移動調角度（手往右＝往右拉＝射向左）
+    G.auto=true;
+    const hx=(g.x-grabStart.x)/W;
+    const target=clamp(hx/(EAR?(EAR.max-EAR.min)/2:0.18),-1,1)*1.15;   // 左右移 0.18 畫面寬＝約 66 度
+    G.ang=(G.ang||0)+(target-(G.ang||0))*0.5;
+  }
+  handState=G.carry?"抓住敵人！把它拖到下方彈射台才會開始集氣":G.held?"裝填敵人了！自動往後拉蓄力，張開手把它丟出去":G.grab?"抓住了！自動往後拉蓄力，手左右移調角度，張開手發射":pinching?(CAL?"握拳中：要在發射點附近握拳才抓得到":"握拳中（裝填中，稍等）"):G.reload>0?"裝填中…":"握拳＝抓住彈弓";
+}
+
+// ---------- update ----------
+function update(dt){
+  if(handMode)readHands();
+  if(!G||G.over)return;
+  G.t+=dt;grabFlash=Math.max(0,grabFlash-dt);G.sealCd=Math.max(0,G.sealCd-dt);G.reload=Math.max(0,G.reload-dt);
+  G.shake=Math.max(0,G.shake-dt*20);
+  // pull & charge
+  if(G.grab&&G.auto){
+    G.charge=Math.min(1,G.charge+(1+0.25*lv("draw"))/TUNE.chargeTime*dt);
+    const d=Math.max(26,G.charge*MAXPULL);G.px=L.x+Math.sin(G.ang||0)*d;G.py=L.y+Math.cos(G.ang||0)*d;
+  } else if(G.grab){
+    let dx=G.px-L.x,dy=G.py-L.y,d=hyp(dx,dy);
+    if(d>MAXPULL){G.px=L.x+dx/d*MAXPULL;G.py=L.y+dy/d*MAXPULL;d=MAXPULL;}
+    const rate=(1+0.25*lv("draw"))/TUNE.chargeTime; // 蓄力＝握住時間／蓄滿總時間（不看拉多遠）
+    G.charge=Math.min(1,G.charge+rate*dt);
+  }
+  // launcher wobble spring (Q彈)
+  const b=G.blob;const tx=G.grab?(G.px-L.x)*0.55:0,ty=G.grab?(G.py-L.y)*0.55:0;
+  b.vx+=((tx-b.x)*180-b.vx*9)*dt;b.vy+=((ty-b.y)*180-b.vy*9)*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;
+  // formation movement
+  const alive=G.enemies.filter(active);
+  const f=G.form;f.timer-=dt;
+  if(f.timer<=0&&alive.length){
+    f.timer=Math.max(0.06,0.7*alive.length/G.total);
+    const minX=Math.min(...alive.map(e=>e.x)),maxX=Math.max(...alive.map(e=>e.x));
+    let down=false;
+    if((f.dir>0&&maxX+14>W-24)||(f.dir<0&&minX-14<24)){f.dir*=-1;down=true;}
+    for(const e of G.enemies){if(!active(e))continue;if(down)e.y+=22;else e.x+=f.dir*14;}
+    for(const s of G.shur)if(s.stuck&&!s.stuck.dead){if(down)s.y+=22;else s.x+=f.dir*14;}
+  }
+  // invaders reach the line
+  if(alive.some(e=>e.y>DANGER_Y)){G.energy-=2;G.shake=10;for(const e of G.enemies)if(active(e))e.y-=180;
+    G.nums.push({x:W/2,y:DANGER_Y-60,v:"敵陣壓線 −2 生命",life:1.2,big:1});tone(120,60,0.4,0.3,"sawtooth");}
+  // 敵人攻擊排隊：每隻敵人到了自己的攻擊時間就嘗試排隊；佇列滿（ATK.queueMax）就放棄這次
+  for(const e of alive){e.atkT-=dt;if(e.atkT<=0){e.atkT=rnd(ATK.selfMin,ATK.selfMax);
+    if(G.atkQ.length<ATK.queueMax&&!G.atkQ.includes(e))G.atkQ.push(e);}}
+  // 佇列依序出手，兩次攻擊之間的間隔見 atkGap()
+  G.atkGap-=dt;
+  while(G.atkQ.length&&G.atkGap<=0){const e=G.atkQ.shift();if(e.dead)continue;
+    G.eb.push({x:e.x,y:e.y+18,vy:ATK.speed*Z,vx:0});e.flash=0.08;G.atkGap=atkGap();break;}
+  for(const q of G.eb){q.y+=q.vy*dt;q.x+=(q.vx||0)*dt;
+    if(G.shield.on&&!q.dead&&Math.abs(q.y-SH_Y)<10&&Math.abs(q.x-G.shield.x)<SH_W/2){q.dead=true;G.shield.flash=0.15;
+      for(let i=0;i<8;i++)G.parts.push({x:q.x,y:SH_Y,vx:rnd(-150,150),vy:rnd(-200,-40),life:0.3,c:"#9fe8ff",s:rnd(2,4)});tone(1200,900,0.05,0.08,"triangle");continue;}
+    if(q.y>H-12&&!q.done){q.done=true;q.dead=true;G.energy-=1;G.shake=6;G.nums.push({x:q.x,y:H-50,v:"−1 生命",life:0.8,big:1});tone(160,80,0.2,0.2,"square");
+      for(let i=0;i<10;i++)G.parts.push({x:q.x,y:H-12,vx:rnd(-160,160),vy:rnd(-220,-40),life:0.35,c:"#ff6b8a",s:rnd(2,4)});}}
+  G.eb=G.eb.filter(q=>q.y<H&&!q.dead);
+  // shurikens
+  for(const s of G.shur){
+    if(s.stuck){if(s.stuck.dead)s.gone=true;continue;}
+    s.life-=dt;s.rot+=dt*(s.jelly?10:22);
+    s.x+=s.vx*dt;s.y+=s.vy*dt;
+    // 兩側與上方牆：所有手裡劍都會反彈（靠存活時間結束）
+    if(s.x<14||s.x>W-14||s.y<14){
+      if(s.x<14||s.x>W-14){s.vx*=-1;s.x=clamp(s.x,14,W-14);}if(s.y<14){s.vy=Math.abs(s.vy);s.y=14;}
+      s.sq=1;tone(900,600,0.05,0.06,"triangle");
+    }
+    if(s.y>H)s.gone=true;
+    for(const q of G.eb)if(!q.dead&&hyp(q.x-s.x,q.y-s.y)<14){q.dead=true;G.parts.push({x:q.x,y:q.y,vx:0,vy:0,life:0.2,c:"#fff",s:8});}
+    for(const e of G.enemies){
+      if(e.dead||e.held||e.thrown||s.gone||s.hitSet.has(e))continue;
+      if(hyp(e.x-s.x,e.y-s.y)<e.r+10*(s.size||1)){
+        hitEnemy(e,s.dmg,s);
+        if(s.jelly&&s.bounces>0){ // 軟糖星：打中後轉向，射向附近另一隻敵人
+          s.bounces--;s.hitSet=new Set([e]);
+          let tgt=null,bd=1e9;for(const o of G.enemies){if(o===e||!active(o)||o.dead)continue;const d2=hyp(o.x-e.x,o.y-e.y);if(d2<bd){bd=d2;tgt=o;}}
+          const sp=hyp(s.vx,s.vy);
+          if(tgt){const dx2=tgt.x-s.x,dy2=tgt.y-s.y,d2=hyp(dx2,dy2)||1;s.vx=dx2/d2*sp;s.vy=dy2/d2*sp;}
+          else{const nx=(s.x-e.x),ny=(s.y-e.y),nd=hyp(nx,ny)||1,ux=nx/nd,uy=ny/nd,dot=s.vx*ux+s.vy*uy;s.vx-=2*dot*ux;s.vy-=2*dot*uy;}
+          s.sq=1;s.life=Math.max(s.life,1.5);
+        }else if(s.jelly){s.gone=true;}
+        else{s.stuck=e;s.vx=s.vy=0;s.life=99;}
+        break;
+      }
+    }
+    s.sq=Math.max(0,(s.sq||0)-dt*5);
+    if(s.life<0)s.gone=true;
+  }
+  G.shur=G.shur.filter(s=>!s.gone);
+  for(const fb of G.fire){
+    const st=hyp(fb.vx,fb.vy)*dt;fb.x+=fb.vx*dt;fb.y+=fb.vy*dt;fb.trav+=st;
+    G.parts.push({x:fb.x,y:fb.y,vx:rnd(-30,30),vy:rnd(-30,30),life:0.25,c:"#ffb347",s:rnd(3,6)});
+    for(const e of G.enemies)if(!e.dead&&!e.held&&!fb.hit.has(e)&&hyp(e.x-fb.x,e.y-fb.y)<e.r+6){fb.hit.add(e);hitEnemy(e,fb.dmg,null);fb.trav=fb.range;break;}
+  }
+  G.fire=G.fire.filter(fb=>fb.trav<fb.range);
+  for(const e of G.enemies){
+    if(!e.thrown||e.dead)continue;
+    e.x+=e.vx*dt;e.y+=e.vy*dt;
+    if(e.impacted){const k=Math.exp(-5*dt);e.vx*=k;e.vy*=k;}
+    for(const [o,c] of e.hitCd)if(c-dt<=0)e.hitCd.delete(o);else e.hitCd.set(o,c-dt);
+    // 牆面：低彈性
+    if(e.x<e.r){e.x=e.r;e.vx=Math.abs(e.vx)*THROW_E;e.impacted=true;}
+    if(e.x>W-e.r){e.x=W-e.r;e.vx=-Math.abs(e.vx)*THROW_E;e.impacted=true;}
+    if(e.y<e.r+40){e.y=e.r+40;e.vy=Math.abs(e.vy)*THROW_E;e.impacted=true;}
+    if(e.y>DANGER_Y-20&&e.vy>0){e.y=DANGER_Y-20;e.vy=-Math.abs(e.vy)*THROW_E;e.impacted=true;}
+    // 撞敵人：兩者一起受傷，低彈性短距離反彈
+    for(const o of G.enemies){
+      if(o===e||o.dead||o.held||e.hitCd.has(o))continue;
+      const nx=e.x-o.x,ny=e.y-o.y,nd=hyp(nx,ny)||1;
+      if(nd<e.r+o.r){
+        const ux=nx/nd,uy=ny/nd,sp=hyp(e.vx,e.vy);
+        if(sp>150||!e.impacted){hitEnemy(o,e.tdmg,null);hitEnemy(e,e.tdmg,null);G.shake=Math.min(8,G.shake+2);}
+        e.x=o.x+ux*(e.r+o.r+1);e.y=o.y+uy*(e.r+o.r+1);
+        const dot=e.vx*ux+e.vy*uy;if(dot<0){e.vx-=(1+THROW_E)*dot*ux;e.vy-=(1+THROW_E)*dot*uy;}
+        e.vx*=0.6;e.vy*=0.6;e.impacted=true;e.sq=1;e.hitCd.set(o,0.4);
+        if(e.dead)break;
+      }
+    }
+    if(e.impacted&&hyp(e.vx,e.vy)<15){e.thrown=false;e.vx=e.vy=0;e.atkT=rnd(2,ATK.selfMax);} // 停住後恢復原本行動
+  }
+  for(const e of G.enemies){e.flash=Math.max(0,e.flash-dt);e.sq=Math.max(0,e.sq-dt*6);}
+  for(const p of G.parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=0.92;p.vy*=0.92;p.life-=dt;}
+  G.parts=G.parts.filter(p=>p.life>0);
+  for(const n of G.nums){n.y-=40*dt;n.life-=dt;}G.nums=G.nums.filter(n=>n.life>0);
+  if(!G.enemies.some(e=>!e.dead)){G.win=true;endRun();}
+  else if(G.energy<=0)endRun();
+}
+function endRun(){
+  G.over=true;P.shards+=G.earned;P.best=Math.max(P.best,G.kills);save();
+  $("endT").textContent=G.win?"全部擊破！":"生命耗盡";
+  $("endP").innerHTML=`擊殺 ${G.kills}／${G.total}　用時 ${G.t.toFixed(1)} 秒<br>帶回碎片 <b style="color:#7ff0d8">${G.earned}</b>`;
+  setTimeout(()=>$("pEnd").classList.add("on"),500);
+}
+
+// ---------- draw ----------
+// 手部小窗：獨立的小畫布（不顯示真實鏡頭畫面），可拖曳、縮放、開關
+const MINI=JSON.parse(localStorage.getItem("shurikenMini")||'{"on":true}');
+function saveMini(){const w=$("miniWrap");MINI.l=w.offsetLeft;MINI.t=w.offsetTop;MINI.w=w.offsetWidth;MINI.h=w.offsetHeight;localStorage.setItem("shurikenMini",JSON.stringify(MINI));}
+function applyMini(){const w=$("miniWrap");w.classList.toggle("on",handMode&&MINI.on);$("miniBtn").style.display=handMode?"block":"none";$("miniBtn").textContent="手部小窗："+(MINI.on?"開":"關");
+  if(MINI.l!=null){w.style.left=MINI.l+"px";w.style.top=MINI.t+"px";w.style.bottom="auto";w.style.width=MINI.w+"px";w.style.height=MINI.h+"px";}}
+$("miniBtn").onclick=()=>{MINI.on=!MINI.on;applyMini();saveMini();};
+{let drag=null;const bar=$("miniBar"),w=$("miniWrap");
+ bar.addEventListener("pointerdown",e=>{drag={x:e.clientX-w.offsetLeft,y:e.clientY-w.offsetTop};bar.setPointerCapture(e.pointerId);});
+ bar.addEventListener("pointermove",e=>{if(!drag)return;w.style.left=(e.clientX-drag.x)+"px";w.style.top=(e.clientY-drag.y)+"px";w.style.bottom="auto";});
+ bar.addEventListener("pointerup",()=>{drag=null;saveMini();});
+ w.addEventListener("pointerup",()=>saveMini());}
+function drawHands(raw){
+  const mc=$("mini");if(!MINI.on||!mc)return;
+  const cw=mc.clientWidth|0,ch=mc.clientHeight|0;if(mc.width!==cw||mc.height!==ch){mc.width=cw;mc.height=ch;}
+  const cx=mc.getContext("2d");cx.clearRect(0,0,cw,ch);
+  {const BX=0,BY=0,BW=cw,BH=ch;
+  {cx.fillStyle="#0008";cx.fillRect(BX,BY,BW,BH);cx.strokeStyle="#ffffff33";cx.lineWidth=1;cx.strokeRect(BX,BY,BW,BH);
+      const E=EARX();if(E&&EAR_RAW){ // 灰線＝耳朵，黃色區＝加成後的寬度（＝整個畫面寬）
+        cx.fillStyle="#ffd36b22";cx.fillRect(BX+E.min*BW,BY,(E.max-E.min)*BW,BH);
+        cx.strokeStyle="#ffd36b";cx.lineWidth=2;for(const v of [E.min,E.max]){cx.beginPath();cx.moveTo(BX+v*BW,BY);cx.lineTo(BX+v*BW,BY+BH);cx.stroke();}
+        cx.strokeStyle="#ffffff88";cx.setLineDash([3,3]);cx.lineWidth=1;for(const v of [EAR_RAW.min,EAR_RAW.max]){cx.beginPath();cx.moveTo(BX+v*BW,BY);cx.lineTo(BX+v*BW,BY+BH);cx.stroke();}cx.setLineDash([]);
+        if(EAR_RAW.top!=null){cx.strokeStyle="#7ff0d8";cx.lineWidth=2;let t0=EAR_RAW.top+(EAR_RAW.bottom-EAR_RAW.top)*TUNE.downShift/100,b0=EAR_RAW.bottom;{const c=(t0+b0)/2,h=(b0-t0)/2/(SENS.y/100);t0=c-h;b0=c+h;}for(const v of [t0,b0]){cx.beginPath();cx.moveTo(BX,BY+v*BH);cx.lineTo(BX+BW,BY+v*BH);cx.stroke();}}
+        cx.fillStyle="#ffd36b";cx.font="10px sans-serif";cx.textAlign="left";cx.fillText(`兩側各擴 ${TUNE.earExtra}%＝畫面寬`,BX+4,BY+12);}}
+  }
+  allHands.forEach((h,i)=>{
+    const BX=0,BY=0,BW=cw,BH=ch;
+    const m=q=>({x:BX+q.x*BW,y:BY+q.y*BH});
+    const col=i===0?(G&&G.grab?"#ffd36b":pinching?"#ff9b3d":"#7ff0d8"):"#c79bff";
+    const P2=h.p.map(m);
+    cx.globalAlpha=0.9;cx.strokeStyle=col;cx.lineWidth=2;cx.lineCap="round";
+    for(const [a,b2] of CONN){cx.beginPath();cx.moveTo(P2[a].x,P2[a].y);cx.lineTo(P2[b2].x,P2[b2].y);cx.stroke();}
+    cx.fillStyle=col;for(const q of P2){cx.beginPath();cx.arc(q.x,q.y,1.8,0,TAU);cx.fill();}
+    cx.globalAlpha=1;
+    if(i===0){const c=m(h.mid);cx.strokeStyle=col;cx.lineWidth=4;cx.beginPath();cx.arc(c.x,c.y,pinching?5:8,0,TAU);cx.stroke();}
+  });
+}
+// 半透明手形游標（自己畫，不靠 emoji）：張開＝五指，握拳＝拳頭
+function drawHandIcon(x,y,fist,hot){
+  cx.save();cx.translate(x,y);cx.globalAlpha=0.6;
+  cx.fillStyle=hot?"#ffd36b":"#ffffff";cx.strokeStyle="#2a1030";cx.lineWidth=2;cx.lineJoin="round";
+  const rr=(x0,y0,w,h,r)=>{cx.beginPath();cx.roundRect?cx.roundRect(x0,y0,w,h,r):cx.rect(x0,y0,w,h);cx.fill();cx.stroke();};
+  if(fist){
+    rr(-16,-12,32,26,9);
+    for(let i=0;i<4;i++){cx.beginPath();cx.moveTo(-12+i*8,-12);cx.lineTo(-12+i*8,-2);cx.stroke();}
+    rr(-20,-2,10,12,5);
+  }else{
+    const fingers=[[-13,-30,7,22],[-5,-36,7,28],[3,-34,7,26],[11,-28,7,20]];
+    for(const f of fingers)rr(...f,3.5);
+    rr(-15,-12,32,24,9);
+    cx.save();cx.translate(-15,2);cx.rotate(-0.7);rr(-4,-14,8,18,4);cx.restore();
+  }
+  cx.restore();
+}
+function star(x,y,r1,r2,n,rot){cx.beginPath();for(let i=0;i<n*2;i++){const r=i%2?r2:r1,a=rot+i/(n*2)*TAU;cx.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r);}cx.closePath();}
+function draw(){
+  cx.setTransform(S*devicePixelRatio/Z,0,0,S*devicePixelRatio/Z,0,0); // 世界座標（鏡頭拉遠）
+  const g=cx.createLinearGradient(0,0,0,H);g.addColorStop(0,"#2a1f4a");g.addColorStop(1,"#14101f");
+  cx.fillStyle=g;cx.fillRect(0,0,W,H);
+  if(calib){
+    CAL_T.forEach((t,i)=>{cx.strokeStyle=i===calib.i?"#ffd36b":i<calib.i?"#7ff0d8":"#ffffff44";cx.lineWidth=4;cx.beginPath();cx.arc(t.x,t.y,26,0,TAU);cx.stroke();
+      if(i===calib.i){cx.strokeStyle="#ffd36b";cx.lineWidth=8;cx.beginPath();cx.arc(t.x,t.y,36,-Math.PI/2,-Math.PI/2+TAU*calib.prog);cx.stroke();}
+      cx.fillStyle="#fff";cx.font="bold 15px sans-serif";cx.textAlign="center";cx.fillText(t.n,t.x,t.y+(t.y>400?-46:56));});
+    drawHands(true);
+    cx.fillStyle="#0009";cx.fillRect(0,H-46,W,46);cx.fillStyle="#fff";cx.font="bold 16px sans-serif";cx.textAlign="center";cx.fillText(handState,W/2,H-17);
+    return;
+  }
+  if(!G){return;}
+  if(G.shake&&!G.over)cx.translate(rnd(-G.shake,G.shake),rnd(-G.shake,G.shake));
+  // danger line
+  cx.strokeStyle="#ff6b8a44";cx.setLineDash([8,8]);cx.beginPath();cx.moveTo(0,DANGER_Y+20);cx.lineTo(W,DANGER_Y+20);cx.stroke();cx.setLineDash([]);
+  // enemies: jelly blobs
+  for(const e of G.enemies){if(e.dead)continue;
+    const sq=e.sq*0.25,bob=active(e)?Math.sin(G.t*6+e.col)*2:0;
+    const ex=e.held&&!G.carry?G.px:e.x,ey=e.held&&!G.carry?G.py:e.y;
+    cx.save();cx.translate(ex,ey+bob);if(e.thrown)cx.rotate(G.t*8);cx.scale(1+sq,1-sq);
+    cx.fillStyle=e.flash>0?"#fff":e.color;cx.beginPath();cx.ellipse(0,0,e.r,e.r*0.85,0,0,TAU);cx.fill();
+    cx.fillStyle="#1b1330";cx.beginPath();cx.arc(-7,-2,3.2,0,TAU);cx.arc(7,-2,3.2,0,TAU);cx.fill();
+    cx.restore();
+    if(e.hp<e.max){cx.fillStyle="#0007";cx.fillRect(ex-16,ey+e.r+4,32,4);cx.fillStyle="#7ff0d8";cx.fillRect(ex-16,ey+e.r+4,32*e.hp/e.max,4);}
+  }
+  if(G.shield.on){const sh=G.shield;cx.save();cx.globalAlpha=0.85;cx.strokeStyle=sh.flash>0?"#ffffff":"#9fe8ff";cx.lineWidth=8;cx.lineCap="round";
+    cx.beginPath();cx.ellipse(sh.x,SH_Y+30,SH_W/2,34,0,Math.PI*1.12,Math.PI*1.88);cx.stroke();cx.globalAlpha=0.15;cx.fillStyle="#9fe8ff";cx.fill();cx.restore();sh.flash=Math.max(0,(sh.flash||0)-1/60);}
+  // enemy bullets
+  cx.fillStyle="#ff6b8a";for(const q of G.eb){cx.beginPath();cx.ellipse(q.x,q.y,4,9,0,0,TAU);cx.fill();}
+  // shurikens
+  for(const s of G.shur){
+    cx.save();cx.translate(s.x,s.y);
+    if(s.fire){cx.fillStyle="#ff9b3d55";cx.beginPath();cx.arc(0,0,18,0,TAU);cx.fill();}
+    const q=(s.sq||0)*0.3;cx.scale((1+q)*(s.size||1),(1-q)*(s.size||1));
+    if(s.jelly){cx.fillStyle="#ff8fc8";star(0,0,14,7,5,s.rot);cx.fill();cx.strokeStyle="#fff8";cx.lineWidth=2;cx.stroke();}
+    else{cx.fillStyle=s.fire?"#ffcf8a":"#dfe6f5";star(0,0,12,4,4,s.rot);cx.fill();}
+    cx.restore();
+  }
+  for(const fb of G.fire){cx.fillStyle="#ffcf5a";cx.beginPath();cx.arc(fb.x,fb.y,6,0,TAU);cx.fill();}
+  for(const p of G.parts){cx.globalAlpha=clamp(p.life*2.5,0,1);
+    if(p.txt){cx.fillStyle=p.c;cx.font="bold 16px sans-serif";cx.textAlign="center";cx.fillText(p.txt,p.x,p.y);}
+    else{cx.fillStyle=p.c;cx.beginPath();cx.arc(p.x,p.y,p.s,0,TAU);cx.fill();}}
+  cx.globalAlpha=1;
+  for(const n of G.nums){cx.globalAlpha=clamp(n.life*2,0,1);cx.fillStyle=n.big?"#ffd36b":"#fff";cx.font=`bold ${n.big?24:15}px sans-serif`;cx.textAlign="center";cx.fillText(n.v,n.x,n.y);}
+  cx.globalAlpha=1;
+  // launcher: marshmallow blob, stretched toward pull
+  const b=G.blob,len=hyp(b.x,b.y),ang=Math.atan2(b.y,b.x);
+  if(G.grab){ // aim guide (opposite of pull)
+    const dx=L.x-G.px,dy=L.y-G.py,d=hyp(dx,dy)||1;
+    cx.strokeStyle="#ffffff55";cx.setLineDash([6,10]);cx.lineWidth=2;cx.beginPath();cx.moveTo(L.x,L.y);cx.lineTo(L.x+dx/d*260,L.y+dy/d*260);cx.stroke();cx.setLineDash([]);
+  }
+  // 彈弓：Y 形支架，拉的時候兩根叉尖被往拉的方向扯彎，彈帶被拉長變細
+  const pouch=G.grab?{x:G.px,y:G.py}:{x:L.x+b.x*0.6,y:L.y-18+b.y*0.6};
+  const pullX=pouch.x-L.x,pullY=pouch.y-(L.y-18),pl=hyp(pullX,pullY);
+  const bend=0.10; // 叉尖跟著拉的方向彎的比例
+  const tipL={x:L.x-46+pullX*bend,y:L.y-30+pullY*bend},tipR={x:L.x+46+pullX*bend,y:L.y-30+pullY*bend};
+  const fork={x:L.x+pullX*0.03,y:L.y+18};
+  cx.lineCap="round";cx.lineJoin="round";
+  // 後側彈帶
+  const bw=Math.max(2.5,7-pl/40);
+  cx.strokeStyle="#c2185b";cx.lineWidth=bw;cx.beginPath();cx.moveTo(tipR.x,tipR.y);cx.lineTo(pouch.x,pouch.y);cx.stroke();
+  // 支架（木頭色）
+  cx.strokeStyle="#8d5a3b";cx.lineWidth=13;
+  cx.beginPath();cx.moveTo(L.x,L.y+80);cx.lineTo(fork.x,fork.y);cx.stroke();
+  cx.beginPath();cx.moveTo(tipL.x,tipL.y);cx.quadraticCurveTo(L.x-30,L.y+8,fork.x,fork.y);cx.quadraticCurveTo(L.x+30,L.y+8,tipR.x,tipR.y);cx.stroke();
+  cx.strokeStyle="#b07a52";cx.lineWidth=5;
+  cx.beginPath();cx.moveTo(tipL.x+2,tipL.y);cx.quadraticCurveTo(L.x-28,L.y+6,fork.x+2,fork.y);cx.stroke();
+  // 皮套
+  cx.save();cx.translate(pouch.x,pouch.y);cx.rotate(Math.atan2(pullY,pullX)+Math.PI/2);
+  cx.fillStyle="#6d3b2a";cx.beginPath();cx.ellipse(0,0,16,9,0,0,TAU);cx.fill();cx.restore();
+  // 前側彈帶（畫在彈藥之後）
+  G._frontBand=()=>{cx.strokeStyle="#e91e63";cx.lineWidth=bw;cx.lineCap="round";cx.beginPath();cx.moveTo(tipL.x,tipL.y);cx.lineTo(pouch.x,pouch.y);cx.stroke();
+    cx.fillStyle="#5d4037";for(const t of [tipL,tipR]){cx.beginPath();cx.arc(t.x,t.y,6,0,TAU);cx.fill();}};
+  // loaded ammo on launcher
+  const jellyNext=nextIsJelly();
+  cx.save();cx.translate(pouch.x,pouch.y);if(G.grab){const z=chargeSize(G.charge);cx.scale(z,z);}
+  if(G.reload<=0&&!G.held){if(jellyNext){cx.fillStyle="#ff8fc8";star(0,0,13,6.5,5,0);}else{cx.fillStyle=G.sealShots?"#ffcf8a":"#dfe6f5";star(0,0,11,4,4,G.t*2);}cx.fill();}
+  cx.restore();
+  G._frontBand&&G._frontBand();
+  // charge ring
+  if(G.carry){cx.strokeStyle="#ffd36b";cx.setLineDash([10,8]);cx.lineWidth=3;cx.beginPath();cx.moveTo(0,SH_Y);cx.lineTo(W,SH_Y);cx.stroke();cx.setLineDash([]);
+    cx.fillStyle="#ffd36b";cx.font="bold 18px sans-serif";cx.textAlign="center";cx.fillText("拉到這條線以下就開始集氣",W/2,SH_Y+26);}
+  if(G.grab){
+    const c=G.charge,full=c>=0.999,col=full?"#ffd36b":c>=0.5?"#7ff0d8":"#a99fca";
+    cx.strokeStyle="#ffffff22";cx.lineWidth=5;cx.beginPath();cx.arc(L.x,L.y,58,0,TAU);cx.stroke();
+    cx.strokeStyle=col;cx.beginPath();cx.arc(L.x,L.y,58,-Math.PI/2,-Math.PI/2+TAU*c);cx.stroke();
+    for(let k=1;k<10;k++){const a=-Math.PI/2+TAU*k/10,r1=k===5?50:54,r2=64;cx.strokeStyle=k===5?"#fff":"#ffffff66";cx.lineWidth=k===5?3:1.5;
+      cx.beginPath();cx.moveTo(L.x+Math.cos(a)*r1,L.y+Math.sin(a)*r1);cx.lineTo(L.x+Math.cos(a)*r2,L.y+Math.sin(a)*r2);cx.stroke();}
+    cx.fillStyle=col;cx.font="bold 16px sans-serif";cx.textAlign="center";
+    cx.fillText(`傷害 ${Math.round(chargeStep(c)*100)}%　${full?"大":c>=0.5?"中":"小"}`,L.x,L.y-72);
+  }
+  // HUD
+  cx.setTransform(S*devicePixelRatio,0,0,S*devicePixelRatio,0,0);
+  const maxE=5+lv("energy");
+  for(let i=0;i<maxE;i++){cx.fillStyle=i<G.energy?"#ff6b8a":"#ffffff22";cx.beginPath();cx.arc(30+i*24,27,9,0,TAU);cx.fill();}
+  cx.fillStyle="#fff";cx.font="bold 15px sans-serif";cx.textAlign="left";
+  cx.fillText(`擊殺 ${G.kills}／${G.total}　碎片 ${G.earned}　${G.t.toFixed(1)} 秒　攻擊佇列 ${"●".repeat(G.atkQ.length)}${"○".repeat(ATK.queueMax-G.atkQ.length)}`,20,56);
+  if(lv("jelly")){const k=jellyEvery(lv("jelly")),wait=(k-1-(G.shots%k));cx.fillStyle="#ff8fc8";cx.fillText(wait?`軟糖星：再 ${wait} 發後`:"軟糖星：下一發",20,80);}
+  if(!lv("seal")){cx.fillStyle="#a99fca";cx.textAlign="right";cx.fillText("結印：先在技能樹解鎖",SW-20,80);}
+  if(lv("seal")){cx.fillStyle=G.sealCd>0?"#a99fca":"#ffb347";cx.textAlign="right";
+    cx.fillText(G.sealShots?`火焰剩 ${G.sealShots} 發`:G.sealCd>0?`結印冷卻 ${G.sealCd.toFixed(1)}`:"結印可用（F／雙手只伸食指、指尖相碰）",SW-20,80);}
+  // hand cursor
+  if(grabFlash>0){cx.save();cx.scale(1/Z,1/Z);cx.strokeStyle=`rgba(255,211,107,${grabFlash*2})`;cx.lineWidth=8;cx.beginPath();cx.arc(L.x,L.y,50+(0.4-grabFlash)*120,0,TAU);cx.stroke();cx.restore();}
+  if(handMode){
+    cx.save();cx.scale(1/Z,1/Z); // 手形游標畫在世界座標
+    if(G.grab&&!G.shield.on){ // 拉彈弓時：握拳的手抓在皮套上
+      drawHandIcon(G.px,G.py+4,true,true);
+    }else if(cursor&&!G.shield.on){const over=G.carry?null:enemyAt(cursor.x,cursor.y);
+      if(over){cx.fillStyle="rgba(255,211,107,.35)";cx.beginPath();cx.arc(over.x,over.y,over.r+10,0,TAU);cx.fill();}
+      drawHandIcon(cursor.x,cursor.y,pinching,!!over);}
+    cx.restore();
+    cx.fillStyle="#0009";cx.fillRect(0,SH-46,SW,46);
+    cx.fillStyle=G.grab?"#ffd36b":"#fff";cx.font="bold 18px sans-serif";cx.textAlign="center";cx.fillText(handState,SW/2,SH-17);
+  }
+}
+let last=performance.now();
+function frame(t){const dt=Math.min(0.033,(t-last)/1000);last=t;try{update(dt);draw();if(handMode)drawHands(false);}catch(e){console.error(e);}requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+window.__proto={get G(){return G},P};
+</script>
+</body>
+</html>

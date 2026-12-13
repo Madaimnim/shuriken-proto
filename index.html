@@ -81,13 +81,13 @@
     <div class="g"><b>發射</b><span class="emo">🖐️</span><small>張開手。</small></div>
     <div class="g"><b>防護罩</b><span class="emo">🤚🤚</span><small>兩手張開、手背朝鏡頭並排靠在一起，一起左右移動。</small></div>
   </div>
-  <h3>靈敏度</h3>
+  <h3>動作大小範圍</h3>
   <div id="sensBox">
-    <label>左右靈敏度<span id="sxV">100%</span></label><input type="range" id="sx" min="80" max="120" step="1" value="100">
-    <label>上下靈敏度<span id="syV">100%</span></label><input type="range" id="sy" min="80" max="120" step="1" value="100">
+    <label>左右<span id="sxV">100%</span></label><input type="range" id="sx" min="80" max="120" step="1" value="100">
+    <label>上下<span id="syV">100%</span></label><input type="range" id="sy" min="80" max="120" step="1" value="100">
   </div>
   <div id="devBox" style="display:none">
-  <h3 id="tuneH">設計師後台（版本 17:20）<span>▾</span></h3><div class="body"><div id="tuneRows"></div>
+  <h3 id="tuneH">設計師後台（版本 17:40）<span>▾</span></h3><div class="body"><div id="tuneRows"></div>
   <button id="tuneCopy">複製數值</button><button class="ghost" id="tuneReset">恢復預設</button>
   <p id="earSt" style="color:#a99fca;margin:8px 0 0;white-space:pre-line"></p></div></div></div>
 <div id="miniWrap"><div id="miniBar">手部偵測（拖曳移動・右下角縮放）</div><canvas id="mini"></canvas></div>
@@ -342,12 +342,13 @@ const CONN=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11]
 const video=$("cam");
 let EAR_RAW=JSON.parse(localStorage.getItem("shurikenEar")||"null");
 // 實際使用的寬度＝兩耳外側各再往外擴「耳距 × earExtra%」
-// 玩家靈敏度（80%～120%，100%＝校正後範圍）：靈敏度越高，需要的手部移動範圍越小（範圍 ÷ 靈敏度，以中心縮放）
-const SENS=JSON.parse(localStorage.getItem("shurikenSens")||'{"x":100,"y":100}');
+// 動作大小範圍（80%～120%）：100%＝校正範圍 ÷ 1.2（使用者實測舊靈敏度 120% 的手感）；數值越大，手需要移動的範圍越大（以中心縮放）
+const RANGE_BASE=1/1.2;
+const SENS=JSON.parse(localStorage.getItem("shurikenRange")||'{"x":100,"y":100}');
 const EARX=()=>{if(!EAR_RAW)return null;const w=EAR_RAW.max-EAR_RAW.min,ex=w*TUNE.earExtra/100;
-  const c=(EAR_RAW.min+EAR_RAW.max)/2,h=(w/2+ex)/(SENS.x/100);return{min:c-h,max:c+h};};
+  const c=(EAR_RAW.min+EAR_RAW.max)/2,h=(w/2+ex)*RANGE_BASE*(SENS.x/100);return{min:c-h,max:c+h};};
 for(const k of ["x","y"]){const inp=$("s"+k),lab=$("s"+k+"V");inp.value=SENS[k];lab.textContent=SENS[k]+"%";
-  inp.oninput=()=>{SENS[k]=+inp.value;lab.textContent=SENS[k]+"%";localStorage.setItem("shurikenSens",JSON.stringify(SENS));earText();};}
+  inp.oninput=()=>{SENS[k]=+inp.value;lab.textContent=SENS[k]+"%";localStorage.setItem("shurikenRange",JSON.stringify(SENS));earText();};}
 // 設計師後台：網址加 ?dev 或按 ` 鍵開關
 const devOn=v=>{$("devBox").style.display=v?"block":"none";};
 devOn(location.search.includes("dev"));
@@ -466,7 +467,7 @@ function readHands(){
   // 場上游標：左右用耳朵寬度（未校正則整個鏡頭寬），上下用鏡頭 15%～75%
   let VT=EAR_RAW&&EAR_RAW.top!=null?EAR_RAW.top:0.15,VB=EAR_RAW&&EAR_RAW.bottom!=null?EAR_RAW.bottom:0.75; // 下巴＝畫面頂、胸口＝畫面底
   VT+=(VB-VT)*TUNE.downShift/100; // 只把上緣（下巴）往下壓，胸口不動，手不用舉那麼高
-  {const c=(VT+VB)/2,h=(VB-VT)/2/(SENS.y/100);VT=c-h;VB=c+h;} // 上下靈敏度
+  {const c=(VT+VB)/2,h=(VB-VT)/2*RANGE_BASE*(SENS.y/100);VT=c-h;VB=c+h;} // 上下動作範圍
   const rawC0={x:EAR?clamp((hand.mid.x-EAR.min)/(EAR.max-EAR.min),0,1)*W:hand.mid.x*W,y:clamp((hand.mid.y-VT)/(VB-VT),0,1)*H};
   rawHist.push(rawC0);if(rawHist.length>6)rawHist.shift();
   const rawC={x:rawHist.reduce((a,v)=>a+v.x,0)/rawHist.length,y:rawHist.reduce((a,v)=>a+v.y,0)/rawHist.length};
@@ -634,7 +635,7 @@ function drawHands(raw){
         cx.fillStyle="#ffd36b22";cx.fillRect(BX+E.min*BW,BY,(E.max-E.min)*BW,BH);
         cx.strokeStyle="#ffd36b";cx.lineWidth=2;for(const v of [E.min,E.max]){cx.beginPath();cx.moveTo(BX+v*BW,BY);cx.lineTo(BX+v*BW,BY+BH);cx.stroke();}
         cx.strokeStyle="#ffffff88";cx.setLineDash([3,3]);cx.lineWidth=1;for(const v of [EAR_RAW.min,EAR_RAW.max]){cx.beginPath();cx.moveTo(BX+v*BW,BY);cx.lineTo(BX+v*BW,BY+BH);cx.stroke();}cx.setLineDash([]);
-        if(EAR_RAW.top!=null){cx.strokeStyle="#7ff0d8";cx.lineWidth=2;let t0=EAR_RAW.top+(EAR_RAW.bottom-EAR_RAW.top)*TUNE.downShift/100,b0=EAR_RAW.bottom;{const c=(t0+b0)/2,h=(b0-t0)/2/(SENS.y/100);t0=c-h;b0=c+h;}for(const v of [t0,b0]){cx.beginPath();cx.moveTo(BX,BY+v*BH);cx.lineTo(BX+BW,BY+v*BH);cx.stroke();}}
+        if(EAR_RAW.top!=null){cx.strokeStyle="#7ff0d8";cx.lineWidth=2;let t0=EAR_RAW.top+(EAR_RAW.bottom-EAR_RAW.top)*TUNE.downShift/100,b0=EAR_RAW.bottom;{const c=(t0+b0)/2,h=(b0-t0)/2*RANGE_BASE*(SENS.y/100);t0=c-h;b0=c+h;}for(const v of [t0,b0]){cx.beginPath();cx.moveTo(BX,BY+v*BH);cx.lineTo(BX+BW,BY+v*BH);cx.stroke();}}
         cx.fillStyle="#ffd36b";cx.font="10px sans-serif";cx.textAlign="left";cx.fillText(`兩側各擴 ${TUNE.earExtra}%＝畫面寬`,BX+4,BY+12);}}
   }
   allHands.forEach((h,i)=>{

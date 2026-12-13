@@ -92,7 +92,7 @@
     <label>上下<span id="syV">100%</span></label><input type="range" id="sy" min="80" max="120" step="1" value="100">
   </div>
   <div id="devBox" style="display:none">
-  <h3 id="tuneH">設計師後台（版本 18:50）<span>▾</span></h3><div class="body"><div id="tuneRows"></div>
+  <h3 id="tuneH">設計師後台（版本 19:00）<span>▾</span></h3><div class="body"><div id="tuneRows"></div>
   <button id="tuneCopy">複製數值</button><button class="ghost" id="tuneReset">恢復預設</button>
   <p id="earSt" style="color:#a99fca;margin:8px 0 0;white-space:pre-line"></p></div></div></div>
 <div id="miniWrap"><div id="miniBar">手部偵測（拖曳移動・右下角縮放）</div><canvas id="mini"></canvas></div>
@@ -316,7 +316,7 @@ function helpHTML(){const g=(e,t,d)=>`<div class="g"><span class="emo">${e}</spa
    g("👌👾","抓敵人","瞄準點是拇指根部。移到敵人上捏合＝抓住，拉到防護罩那條線以下就開始集氣，鬆開丟出去。")+
    g("🤚","防護罩（單手）","手掌翻過來、手背朝鏡頭張開＝開盾；看中指根部的位置左右移動。")+
    g("✌️","結印（單手）","只伸出食指和中指（其餘握起），停一下＝結印。需先在技能樹解鎖。")+
-   `<small style="color:#a99fca">手機版操作範圍：上緣＝你的眼睛高度（在技能樹頁按「校正範圍」量一次並記住），下緣＝鏡頭畫面底部。</small>`
+   `<small style="color:#a99fca">手機版操作範圍（測試中）：把鏡頭畫面切成九宮格，手在中間那一格移動就能涵蓋整個遊戲畫面。</small>`
   :g("✊","抓彈弓","任何位置握拳＝抓住彈弓並自動往後拉蓄力。手左右移＝往左右拉（射向反方向）。")+
    g("🖐️","發射","張開手。")+
    g("✊👾","抓敵人","游標在敵人上握拳＝抓住，拉到防護罩那條線以下就開始集氣，張開手丟出去。")+
@@ -490,7 +490,7 @@ function readHands(){
   }
   if(MOBILE&&G&&!G.over&&!G.shield.mouse){ // 手機單手盾：手背朝鏡頭張開，位置看中指根部（9）
     const h0=hs[0],sh=G.shield,ok=!!(h0&&h0.nExt>=3&&h0.back&&h0.pinchD>0.5&&!G.grab&&!G.carry);
-    if(ok){sh.off=0;if(!sh.on){sh.on=true;tone(300,600,0.15,0.12,"sine");}sh.x=clamp(h0.p[9].x*W,SH_W/2,W-SH_W/2);}
+    if(ok){sh.off=0;if(!sh.on){sh.on=true;tone(300,600,0.15,0.12,"sine");}sh.x=clamp((h0.p[9].x-1/3)*3*W,SH_W/2,W-SH_W/2); /* 九宮格中間格 */}
     else if(sh.on){sh.off+=1/30;if(sh.off>0.2)sh.on=false;}
     if(sh.on){handState="防護罩！手背朝鏡頭左右移動";return;}
   }
@@ -524,8 +524,8 @@ function readHands(){
   let VT=EAR_RAW&&EAR_RAW.top!=null?EAR_RAW.top:0.15,VB=EAR_RAW&&EAR_RAW.bottom!=null?EAR_RAW.bottom:0.75; // 下巴＝畫面頂、胸口＝畫面底
   VT+=(VB-VT)*TUNE.downShift/100; // 只把上緣（下巴）往下壓，胸口不動，手不用舉那麼高
   {const c=(VT+VB)/2,h=(VB-VT)/2*RANGE_BASE*(SENS.y/100);VT=c-h;VB=c+h;} // 上下動作範圍
-  if(MOBILE){VT=MEYE!=null?MEYE:0;VB=1;} // 手機：上緣＝眼睛高度（沒偵測到就用鏡頭頂），下緣＝鏡頭底
-  const rawC0={x:EAR?clamp((hand.mid.x-EAR.min)/(EAR.max-EAR.min),0,1)*W:hand.mid.x*W,y:clamp((hand.mid.y-VT)/(VB-VT),0,1)*H};
+  if(MOBILE){VT=1/3;VB=2/3;} // 手機（測試）：鏡頭九宮格的中間格＝操作範圍（眼睛校正暫不套用）
+  const rawC0={x:MOBILE?clamp((hand.mid.x-1/3)*3,0,1)*W:EAR?clamp((hand.mid.x-EAR.min)/(EAR.max-EAR.min),0,1)*W:hand.mid.x*W,y:clamp((hand.mid.y-VT)/(VB-VT),0,1)*H};
   rawHist.push(rawC0);if(rawHist.length>6)rawHist.shift();
   const rawC={x:rawHist.reduce((a,v)=>a+v.x,0)/rawHist.length,y:rawHist.reduce((a,v)=>a+v.y,0)/rawHist.length};
   // 平滑（去抖動）：先取最近 6 次偵測平均，再做自適應平滑；移動小於 8px 不動
@@ -541,7 +541,7 @@ function readHands(){
   if(G.grab){ // 握住期間自動慢慢往後拉；只看左右移動調角度（手往右＝往右拉＝射向左）
     G.auto=true;
     const hx=(g.x-grabStart.x)/W;
-    const target=clamp(hx/(EAR?(EAR.max-EAR.min)/2:0.18),-1,1)*1.15;   // 左右移 0.18 畫面寬＝約 66 度
+    const target=clamp(hx/(MOBILE?1/6:EAR?(EAR.max-EAR.min)/2:0.18),-1,1)*1.15;   // 左右移 0.18 畫面寬＝約 66 度
     G.ang=(G.ang||0)+(target-(G.ang||0))*0.5;
   }
   handState=G.carry?"抓住敵人！拉到防護罩那條線以下就開始集氣":G.held?"裝填敵人了！自動往後拉蓄力，張開手把它丟出去":G.grab?"抓住了！自動往後拉蓄力，手左右移調角度，張開手發射":pinching?(CAL?"握拳中：要在發射點附近握拳才抓得到":"握拳中（裝填中，稍等）"):G.reload>0?"裝填中…":"握拳＝抓住彈弓";

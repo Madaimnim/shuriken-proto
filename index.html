@@ -59,7 +59,7 @@
   #tSeal{background:#ffb347;color:#3a2200}
   #panelBtn{display:none;position:fixed;right:8px;top:8px;z-index:8;padding:6px 10px;background:#3a3354;color:#fff}
   @media (pointer:coarse){
-    #hud{display:none} #touchUI,#panelBtn,#miniWrap,#miniWrap.on,#miniBtn,#earbtn{display:none!important} /* 手機：不擋畫面 */
+    #hud{display:none} #touchUI,#panelBtn,#miniWrap,#miniWrap.on,#miniBtn{display:none!important} /* 手機：不擋畫面 */
     #tune{display:none;top:44px;max-height:calc(100vh - 140px)} #tune.open{display:block}
     #miniWrap{bottom:80px} #miniBtn{bottom:auto;top:8px;left:8px}
   }
@@ -92,7 +92,7 @@
     <label>上下<span id="syV">100%</span></label><input type="range" id="sy" min="80" max="120" step="1" value="100">
   </div>
   <div id="devBox" style="display:none">
-  <h3 id="tuneH">設計師後台（版本 18:30）<span>▾</span></h3><div class="body"><div id="tuneRows"></div>
+  <h3 id="tuneH">設計師後台（版本 18:50）<span>▾</span></h3><div class="body"><div id="tuneRows"></div>
   <button id="tuneCopy">複製數值</button><button class="ghost" id="tuneReset">恢復預設</button>
   <p id="earSt" style="color:#a99fca;margin:8px 0 0;white-space:pre-line"></p></div></div></div>
 <div id="miniWrap"><div id="miniBar">手部偵測（拖曳移動・右下角縮放）</div><canvas id="mini"></canvas></div>
@@ -316,7 +316,7 @@ function helpHTML(){const g=(e,t,d)=>`<div class="g"><span class="emo">${e}</spa
    g("👌👾","抓敵人","瞄準點是拇指根部。移到敵人上捏合＝抓住，拉到防護罩那條線以下就開始集氣，鬆開丟出去。")+
    g("🤚","防護罩（單手）","手掌翻過來、手背朝鏡頭張開＝開盾；看中指根部的位置左右移動。")+
    g("✌️","結印（單手）","只伸出食指和中指（其餘握起），停一下＝結印。需先在技能樹解鎖。")+
-   `<small style="color:#a99fca">手機版直接用鏡頭拍到的整個畫面當操作範圍，不需要校正。</small>`
+   `<small style="color:#a99fca">手機版操作範圍：上緣＝你的眼睛高度（在技能樹頁按「校正範圍」量一次並記住），下緣＝鏡頭畫面底部。</small>`
   :g("✊","抓彈弓","任何位置握拳＝抓住彈弓並自動往後拉蓄力。手左右移＝往左右拉（射向反方向）。")+
    g("🖐️","發射","張開手。")+
    g("✊👾","抓敵人","游標在敵人上握拳＝抓住，拉到防護罩那條線以下就開始集氣，張開手丟出去。")+
@@ -392,17 +392,21 @@ $("earbtn").onclick=()=>{
   $("pTree").classList.remove("on");$("pCal").classList.add("on");runCal();
 };
 let poseLm=null,calRun=0,calLast=[];
-function closeCal(){calRun++;$("pCal").classList.remove("on");$("pTree").classList.add("on");drawTree();}
+// 手機：眼睛高度＝操作範圍最上緣（下緣＝鏡頭最底），在「校正範圍」量一次並記住
+let MEYE=JSON.parse(localStorage.getItem("shurikenEye")||"null");
+function closeCal(){calRun++;if(LOW&&poseLm){try{poseLm.close();}catch{}poseLm=null;} /* 手機：校正完就關掉身體偵測省電 */$("pCal").classList.remove("on");$("pTree").classList.add("on");drawTree();}
 $("calCancel").onclick=closeCal;
 function confirmCal(){
   if($("calOk").disabled)return;
   const xs=calLast,med=k=>xs.map(v=>v[k]).sort((p,q)=>p-q)[xs.length>>1];
+  if(LOW){MEYE=med(2);localStorage.setItem("shurikenEye",JSON.stringify(MEYE));closeCal();return;}
   EAR_RAW={min:med(0),max:med(1),top:med(2),bottom:med(3)};
   localStorage.setItem("shurikenEar",JSON.stringify(EAR_RAW));earText();closeCal();
 }
 $("calOk").onclick=confirmCal;
 addEventListener("keydown",e=>{if(e.key==="Enter"&&$("pCal").classList.contains("on"))confirmCal();});
-function calRect(v){const w=v[1]-v[0],ex=w*TUNE.earExtra/100,sh=(v[3]-v[2])*TUNE.downShift/100;return{x0:v[0]-ex,x1:v[1]+ex,y0:v[2]+sh,y1:v[3]};}
+function calRect(v){if(LOW)return{x0:0.02,x1:0.98,y0:v[2],y1:0.995}; // 手機：眼睛高度～鏡頭底
+const w=v[1]-v[0],ex=w*TUNE.earExtra/100,sh=(v[3]-v[2])*TUNE.downShift/100;return{x0:v[0]-ex,x1:v[1]+ex,y0:v[2]+sh,y1:v[3]};}
 function drawCal(v,ok){
   const c=$("calCv"),x=c.getContext("2d"),Wc=c.width,Hc=c.height;
   x.fillStyle="#000";x.fillRect(0,0,Wc,Hc);x.strokeStyle="#ffffff55";x.lineWidth=2;x.strokeRect(1,1,Wc-2,Hc-2);
@@ -411,13 +415,12 @@ function drawCal(v,ok){
   x.strokeStyle="#ffd36b";x.lineWidth=3;x.strokeRect(r.x0*Wc,r.y0*Hc,(r.x1-r.x0)*Wc,(r.y1-r.y0)*Hc);
 }
 async function runCal(){
-  if(LOW)return; // 手機不校正，也不載入身體偵測
   const run=++calRun;calLast=[];$("calOk").disabled=true;$("calSt").textContent="載入偵測中…";drawCal(null);
   try{
     if(!poseLm){const {PoseLandmarker,FilesetResolver}=await import(MP);const files=await FilesetResolver.forVisionTasks(MP+"/wasm");
       poseLm=await PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",delegate:"GPU"},runningMode:"VIDEO",numPoses:1});}
     while(run===calRun){
-      await new Promise(r=>requestAnimationFrame(r));
+      await new Promise(r=>requestAnimationFrame(r));if(run!==calRun||!poseLm)break;
       const res=poseLm.detectForVideo(video,performance.now());const lm=res.landmarks&&res.landmarks[0];
       let v=null;
       if(lm&&lm[7]&&lm[8]&&lm[11]&&lm[12]){const a=1-lm[7].x,b=1-lm[8].x;
@@ -425,7 +428,8 @@ async function runCal(){
         const mouthY=(lm[9].y+lm[10].y)/2,chin=mouthY+(mouthY-lm[0].y)*1.2;
         const shY=(lm[11].y+lm[12].y)/2,shW=Math.abs(lm[11].x-lm[12].x),chest=shY+shW*0.5;
         v=[Math.min(a,b),Math.max(a,b),chin,chest];}
-      const r=v&&calRect(v),ok=!!(r&&r.x0>0&&r.x1<1&&r.y0>0&&r.y1<1);
+      if(LOW)v=lm&&lm[2]&&lm[5]?[0,1,(lm[2].y+lm[5].y)/2,1]:null; // 手機：只量眼睛高度
+      const r=v&&calRect(v),ok=!!(r&&r.x0>0&&r.x1<1&&r.y0>0&&r.y1<1&&(!LOW||r.y0<0.7));
       if(ok){calLast.push(v);if(calLast.length>30)calLast.shift();}else calLast=[];
       $("calOk").disabled=!(ok&&calLast.length>=10);
       $("calSt").textContent=!v?"沒有偵測到人":ok?"":"黃框超出鏡頭";
@@ -520,7 +524,7 @@ function readHands(){
   let VT=EAR_RAW&&EAR_RAW.top!=null?EAR_RAW.top:0.15,VB=EAR_RAW&&EAR_RAW.bottom!=null?EAR_RAW.bottom:0.75; // 下巴＝畫面頂、胸口＝畫面底
   VT+=(VB-VT)*TUNE.downShift/100; // 只把上緣（下巴）往下壓，胸口不動，手不用舉那麼高
   {const c=(VT+VB)/2,h=(VB-VT)/2*RANGE_BASE*(SENS.y/100);VT=c-h;VB=c+h;} // 上下動作範圍
-  if(MOBILE){VT=0;VB=1;} // 手機：整個鏡頭畫面
+  if(MOBILE){VT=MEYE!=null?MEYE:0;VB=1;} // 手機：上緣＝眼睛高度（沒偵測到就用鏡頭頂），下緣＝鏡頭底
   const rawC0={x:EAR?clamp((hand.mid.x-EAR.min)/(EAR.max-EAR.min),0,1)*W:hand.mid.x*W,y:clamp((hand.mid.y-VT)/(VB-VT),0,1)*H};
   rawHist.push(rawC0);if(rawHist.length>6)rawHist.shift();
   const rawC={x:rawHist.reduce((a,v)=>a+v.x,0)/rawHist.length,y:rawHist.reduce((a,v)=>a+v.y,0)/rawHist.length};

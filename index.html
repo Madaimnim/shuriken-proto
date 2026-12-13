@@ -59,10 +59,15 @@
   #tSeal{background:#ffb347;color:#3a2200}
   #panelBtn{display:none;position:fixed;right:8px;top:8px;z-index:8;padding:6px 10px;background:#3a3354;color:#fff}
   @media (pointer:coarse){
-    #touchUI{display:flex} #panelBtn{display:block} #hud{display:none}
+    #hud{display:none} #touchUI,#panelBtn,#miniWrap,#miniWrap.on,#miniBtn,#earbtn{display:none!important} /* 手機：不擋畫面 */
     #tune{display:none;top:44px;max-height:calc(100vh - 140px)} #tune.open{display:block}
     #miniWrap{bottom:80px} #miniBtn{bottom:auto;top:8px;left:8px}
   }
+  #helpBtn{display:none;position:fixed;left:8px;top:8px;z-index:9;padding:6px 12px;font-size:14px;background:#3a3354cc;color:#fff}
+  #helpBody .g{background:#2d2744;border-radius:10px;padding:8px 10px;margin:0 0 8px;display:flex;gap:10px;align-items:center;text-align:left}
+  #helpBody .emo{font-size:34px;min-width:44px;text-align:center}
+  #helpBody b{color:#ffcf8a}#helpBody small{display:block;color:#c9c0e0;line-height:1.45}
+  #pHelp .card{max-height:90vh;overflow:auto}
   #hud{position:fixed;left:10px;top:10px;font-size:12px;color:#a99fca;max-width:260px;line-height:1.5}
 </style>
 </head>
@@ -77,7 +82,7 @@
 <path d="M18 60 h28 M18 68 h28 M74 60 h28 M74 68 h28" fill="none"/></g>
 <circle cx="60" cy="15" r="6" fill="none" stroke="#ffb347" stroke-width="3"/></svg><small>兩手都只伸出食指，其餘手指握起；兩根食指尖碰在一起（像∧）。需先在技能樹解鎖。</small>
       <div id="sealDbg" class="dbg">開鏡頭後這裡會顯示偵測狀態</div></div>
-    <div class="g"><b>抓彈弓／抓敵人</b><span class="emo">✊</span><small>握拳。游標在敵人上握拳＝抓敵人，拖到彈射台裝填。</small></div>
+    <div class="g"><b>抓彈弓／抓敵人</b><span class="emo">✊</span><small>握拳。游標在敵人上握拳＝抓敵人，拉到防護罩線以下就裝填。</small></div>
     <div class="g"><b>發射</b><span class="emo">🖐️</span><small>張開手。</small></div>
     <div class="g"><b>防護罩</b><span class="emo">🤚🤚</span><small>兩手張開、手背朝鏡頭並排靠在一起，一起左右移動。</small></div>
   </div>
@@ -87,13 +92,15 @@
     <label>上下<span id="syV">100%</span></label><input type="range" id="sy" min="80" max="120" step="1" value="100">
   </div>
   <div id="devBox" style="display:none">
-  <h3 id="tuneH">設計師後台（版本 17:40）<span>▾</span></h3><div class="body"><div id="tuneRows"></div>
+  <h3 id="tuneH">設計師後台（版本 18:10）<span>▾</span></h3><div class="body"><div id="tuneRows"></div>
   <button id="tuneCopy">複製數值</button><button class="ghost" id="tuneReset">恢復預設</button>
   <p id="earSt" style="color:#a99fca;margin:8px 0 0;white-space:pre-line"></p></div></div></div>
 <div id="miniWrap"><div id="miniBar">手部偵測（拖曳移動・右下角縮放）</div><canvas id="mini"></canvas></div>
 <button id="miniBtn">手部小窗：開</button>
 <div id="touchUI"><button id="tShield">按住開盾<small>按住左右滑動</small></button><button id="tSeal">結印</button></div>
 <button id="panelBtn">☰</button>
+<button id="helpBtn">操作說明</button>
+<div class="panel" id="pHelp"><div class="card"><h2>操作說明（遊戲暫停中）</h2><div id="helpBody"></div><div class="row"><button id="helpClose">繼續遊戲</button></div></div></div>
 <div id="hud">滑鼠／觸控：按住下方棉花糖往後拉，放開發射。F：結印（解鎖後）。按住右鍵：防護罩（跟著滑鼠左右移）。沒有時間限制，怪物打完就結束。<br>手勢：任何位置握拳＝抓住彈弓並自動往後拉蓄力，手左右移＝把彈弓往左右拉（射向反方向），張開手＝發射；兩手張開、手背朝鏡頭靠在一起＝防護罩，一起左右移＝移動防護罩；雙手只伸食指（其餘握起）、食指尖相碰＝結印。</div>
 
 <div class="panel on" id="pTree"><div class="card">
@@ -128,13 +135,15 @@ const cv=$("cv"),cx=cv.getContext("2d");
 const SW=540,SH=900,Z=1.5,W=SW*Z,H=SH*Z,TAU=Math.PI*2; // SW/SH＝螢幕（介面）尺寸；W/H＝戰場世界尺寸（鏡頭拉遠 Z 倍）
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=(a,b)=>a+Math.random()*(b-a),hyp=Math.hypot;
 let S=1;
-const TUNE_DEF={avgGap:2,jitter:0.4,burstChance:0.15,queueMax:5,speed:140,selfMin:15,selfMax:30,chargeTime:1.2,shieldW:130,earExtra:20,downShift:40};
+const TUNE_DEF={avgGap:2,jitter:0.4,burstChance:0.15,queueMax:5,speed:140,selfMin:15,selfMax:30,chargeTime:1.2,shieldW:130,earExtra:20,downShift:40,handFlip:0};
 const TUNE_ROWS=[["avgGap","平均間隔（秒／發）",0.5,5,0.1],["jitter","間隔隨機幅度（±秒）",0,1.5,0.1],["burstChance","偶爾密集機率",0,0.5,0.01],
  ["queueMax","攻擊佇列上限",1,10,1],["speed","敵人子彈速度",60,400,10],["selfMin","敵人自身攻擊間隔：最短",2,40,1],["selfMax","敵人自身攻擊間隔：最長",2,60,1],
- ["chargeTime","蓄滿時間（秒，Lv0）",0.3,3,0.1],["shieldW","防護罩寬度",60,300,10],["earExtra","耳朵外擴（左右各 %，以耳距為基準）",0,150,5],["downShift","上緣（下巴）往下壓（%，胸口不動）",0,90,5]];
+ ["chargeTime","蓄滿時間（秒，Lv0）",0.3,3,0.1],["shieldW","防護罩寬度",60,300,10],["earExtra","耳朵外擴（左右各 %，以耳距為基準）",0,150,5],["downShift","上緣（下巴）往下壓（%，胸口不動）",0,90,5],["handFlip","手機單手盾：左右手判定反轉（0／1）",0,1,1]];
 let TUNE={...TUNE_DEF,...JSON.parse(localStorage.getItem("shurikenTune")||"{}")};
 if(!TUNE.v2){TUNE.downShift=TUNE_DEF.downShift;TUNE.v2=1;}
-function resize(){S=Math.min(innerWidth/SW,innerHeight/SH)*(matchMedia("(pointer:coarse)").matches?1:0.98);cv.width=SW*S*devicePixelRatio;cv.height=SH*S*devicePixelRatio;cv.style.width=SW*S+"px";cv.style.height=SH*S+"px";}
+const LOW=matchMedia("(pointer:coarse)").matches; // 手機省電模式
+const DPR=()=>LOW?Math.min(devicePixelRatio,1.5):devicePixelRatio;
+function resize(){S=Math.min(innerWidth/SW,innerHeight/SH)*(matchMedia("(pointer:coarse)").matches?1:0.98);cv.width=SW*S*DPR();cv.height=SH*S*DPR();cv.style.width=SW*S+"px";cv.style.height=SH*S+"px";}
 addEventListener("resize",resize);resize();
 
 // ---------- progress / skill tree ----------
@@ -280,7 +289,7 @@ function toGame(ev){const r=cv.getBoundingClientRect();return{x:(ev.clientX-r.le
 cv.addEventListener("pointerdown",ev=>{
   if(ev.button===2){if(G&&!G.over){G.shield.on=true;G.shield.mouse=true;G.shield.x=clamp(toGame(ev).x,SH_W/2,W-SH_W/2);}return;}
   au();const p=toGame(ev);
-  if(!G||G.over||G.reload>0)return;
+  if(!G||G.over||G.paused||G.reload>0)return;
   const e=enemyAt(p.x,p.y);
   if(e){grabEnemy(e);cv.setPointerCapture(ev.pointerId);}
   else if(hyp(p.x-L.x,p.y-L.y)<90){G.grab=true;G.mouseRel=null;G.px=p.x;G.py=p.y;grabFlash=0.4;cv.setPointerCapture(ev.pointerId);}
@@ -298,6 +307,26 @@ $("panelBtn").onclick=()=>$("tune").classList.toggle("open");
  const off=()=>{if(G){G.shield.on=false;G.shield.mouse=false;}};
  b.addEventListener("pointerup",off);b.addEventListener("pointercancel",off);}
 $("tSeal").addEventListener("pointerdown",ev=>{ev.preventDefault();au();trySeal();});
+// 操作說明：戰鬥中隨時可開，開啟時遊戲暫停
+const MOBILE=matchMedia("(pointer:coarse)").matches;
+function helpHTML(){const g=(e,t,d)=>`<div class="g"><span class="emo">${e}</span><div><b>${t}</b><small>${d}</small></div></div>`;
+  return MOBILE?
+   g("✊","抓彈弓","握拳＝抓住彈弓並自動往後拉蓄力。手左右移＝把彈弓往左右拉（射向反方向）。")+
+   g("🖐️","發射","手心朝鏡頭張開手＝發射。")+
+   g("✊👾","抓敵人","手移到敵人上握拳＝抓住，拉到防護罩那條線以下就開始集氣，張開手丟出去。")+
+   g("🤚","防護罩（單手）","手掌翻過來、手背朝鏡頭張開＝開盾；看中指根部的位置左右移動。")+
+   g("✌️","結印（單手）","只伸出食指和中指（其餘握起），停一下＝結印。需先在技能樹解鎖。")+
+   `<small style="color:#a99fca">手機版直接用鏡頭拍到的整個畫面當操作範圍，不需要校正。</small>`
+  :g("✊","抓彈弓","任何位置握拳＝抓住彈弓並自動往後拉蓄力。手左右移＝往左右拉（射向反方向）。")+
+   g("🖐️","發射","張開手。")+
+   g("✊👾","抓敵人","游標在敵人上握拳＝抓住，拉到防護罩那條線以下就開始集氣，張開手丟出去。")+
+   g("🤚🤚","防護罩","兩手張開、手背朝鏡頭並排靠在一起，一起左右移動。")+
+   g("☝️☝️","結印","兩手都只伸出食指、其餘握起，兩根食指尖碰在一起。需先在技能樹解鎖。")+
+   `<small style="color:#a99fca">滑鼠：拖曳彈弓發射；按住右鍵＝防護罩；F＝結印。</small>`;}
+function openHelp(){if(!G||G.over)return;G.paused=true;$("helpBody").innerHTML=helpHTML();$("pHelp").classList.add("on");}
+function closeHelp(){$("pHelp").classList.remove("on");if(G)G.paused=false;last=performance.now();}
+$("helpBtn").onclick=openHelp;$("helpClose").onclick=closeHelp;
+addEventListener("keydown",e=>{if(e.key==="h"||e.key==="H"){$("pHelp").classList.contains("on")?closeHelp():openHelp();}});
 
 // ---------- input: hands (MediaPipe) ----------
 const MP="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3";
@@ -382,6 +411,7 @@ function drawCal(v,ok){
   x.strokeStyle="#ffd36b";x.lineWidth=3;x.strokeRect(r.x0*Wc,r.y0*Hc,(r.x1-r.x0)*Wc,(r.y1-r.y0)*Hc);
 }
 async function runCal(){
+  if(LOW)return; // 手機不校正，也不載入身體偵測
   const run=++calRun;calLast=[];$("calOk").disabled=true;$("calSt").textContent="載入偵測中…";drawCal(null);
   try{
     if(!poseLm){const {PoseLandmarker,FilesetResolver}=await import(MP);const files=await FilesetResolver.forVisionTasks(MP+"/wasm");
@@ -409,27 +439,34 @@ $("cambtn").onclick=async()=>{
   try{
     const {HandLandmarker,FilesetResolver}=await import(MP);
     const files=await FilesetResolver.forVisionTasks(MP+"/wasm");
-    const o=d=>({baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:"VIDEO",numHands:2});
+    const o=d=>({baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:"VIDEO",numHands:LOW?1:2});
     try{landmarker=await HandLandmarker.createFromOptions(files,o("GPU"));}catch{landmarker=await HandLandmarker.createFromOptions(files,o("CPU"));}
-    video.srcObject=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:"user"}});
+    video.srcObject=await navigator.mediaDevices.getUserMedia({video:LOW?{width:320,height:240,facingMode:"user",frameRate:{ideal:20,max:24}}:{width:640,height:480,facingMode:"user"}});
     await video.play();handMode=true;applyMini();
     $("camst").textContent="鏡頭運作中：任何位置握拳＝抓住彈弓並自動往後拉，手往右＝往右拉（射向左），張開手發射；雙手只伸食指、其餘握起、食指尖相碰＝結印。";$("cambtn").textContent="鏡頭運作中";
   }catch(e){$("cambtn").disabled=false;$("camst").textContent="無法啟動鏡頭："+(e.message||e)+"（請用 Chrome／Edge、允許相機、連網）";}
 };
-let lastVT=-1;
+let lastVT=-1,lastDet=0;
+let mSealT=0,mSealArmed=true;
 function readHands(){
-  const EAR=EARX();
+  const EAR=MOBILE?null:EARX(); // 手機：不用校正，鏡頭整個畫面＝操作範圍
   if(!landmarker||video.readyState<2||video.currentTime===lastVT)return;
+  if(LOW){const n=performance.now();if(n-lastDet<55)return;lastDet=n;} // 手機：手部辨識每秒約 18 次
   lastVT=video.currentTime;
   const res=landmarker.detectForVideo(video,performance.now());
-  const hs=(res.landmarks||[]).map(lm=>{
+  const HD=res.handedness||res.handednesses||[];
+  const hs=(res.landmarks||[]).map((lm,hi)=>{
     const p=lm.map(q=>({x:1-q.x,y:q.y}));
     const size=hyp(p[0].x-p[9].x,p[0].y-p[9].y)||0.1;
     const d0=i=>hyp(p[i].x-p[0].x,p[i].y-p[0].y);
     let nExt=0;const ext=[];for(const [tip,pip] of [[8,6],[12,10],[16,14],[20,18]]){const x=d0(tip)>d0(pip)*1.15;ext.push(x);if(x)nExt++;}
     const indexOnly=ext[0]&&!ext[1]&&!ext[2]&&!ext[3]; // 只伸食指
     const palm={x:p[0].x,y:p[0].y}; // 手掌根部（手腕點 0）：握拳時最不會跑動
-    return{p,size,nExt,indexOnly,mid:palm};
+    const twoOnly=ext[0]&&ext[1]&&!ext[2]&&!ext[3]; // 只伸食指＋中指（單手結印）
+    const lab=HD[hi]&&HD[hi][0]&&HD[hi][0].categoryName;
+    const personRight=(lab==="Left")!==!!TUNE.handFlip; // 原始（未鏡像）鏡頭畫面下 MediaPipe 的左右標籤相反
+    const back=personRight?p[4].x>p[17].x:p[4].x<p[17].x; // 手背朝鏡頭（與雙手盾同一判定）
+    return{p,size,nExt,indexOnly,twoOnly,back,mid:palm};
   });
   sealPose=false;
   if(hs.length<2)sealDbg(`看到 ${hs.length} 隻手（結印要兩隻手都入鏡）`,false);
@@ -440,7 +477,19 @@ function readHands(){
     if(sealPose&&sealArmed){trySeal();sealArmed=false;} else if(!sealPose&&d>0.9)sealArmed=true;
   }
   allHands=hs;
-  if(G&&!G.over&&!G.shield.mouse){
+  if(MOBILE&&G&&!G.over){ // 手機單手結印：只伸食指＋中指並停 0.25 秒
+    const h0=hs[0],pose=!!(h0&&h0.twoOnly&&!G.grab&&!G.carry);
+    if(pose){if(!mSealT)mSealT=performance.now();if(mSealArmed&&performance.now()-mSealT>250){trySeal();mSealArmed=false;}}
+    else{mSealT=0;if(!h0||h0.nExt!==2)mSealArmed=true;}
+    sealPose=pose&&!mSealArmed;
+  }
+  if(MOBILE&&G&&!G.over&&!G.shield.mouse){ // 手機單手盾：手背朝鏡頭張開，位置看中指根部（9）
+    const h0=hs[0],sh=G.shield,ok=!!(h0&&h0.nExt>=3&&h0.back&&!G.grab&&!G.carry);
+    if(ok){sh.off=0;if(!sh.on){sh.on=true;tone(300,600,0.15,0.12,"sine");}sh.x=clamp(h0.p[9].x*W,SH_W/2,W-SH_W/2);}
+    else if(sh.on){sh.off+=1/30;if(sh.off>0.2)sh.on=false;}
+    if(sh.on){handState="防護罩！手背朝鏡頭左右移動";return;}
+  }
+  if(!MOBILE&&G&&!G.over&&!G.shield.mouse){
     let ok=false,midX=0;
     if(hs.length>=2){
       const [a,b]=hs[0].mid.x<hs[1].mid.x?[hs[0],hs[1]]:[hs[1],hs[0]]; // a=畫面左、b=畫面右
@@ -459,7 +508,7 @@ function readHands(){
   hand=hs[0]||null;
   if(!hand){handState="沒看到手：把手舉到鏡頭前";if(G&&G.grab&&pinching)fire();pinching=false;fistHold=0;return;}
   const wasFist=pinching;
-  if(sealPose){handState="結印！";return;}
+  if(sealPose){handState="結印！";if(!MOBILE)return;}
   if(!pinching&&hand.nExt<=1)pinching=true; else if(pinching&&hand.nExt>=3)pinching=false;
   const g=mapHand(hand.mid);hand.gx=g.x;hand.gy=g.y;
   if(calib){calibStep(wasFist);return;}
@@ -468,6 +517,7 @@ function readHands(){
   let VT=EAR_RAW&&EAR_RAW.top!=null?EAR_RAW.top:0.15,VB=EAR_RAW&&EAR_RAW.bottom!=null?EAR_RAW.bottom:0.75; // 下巴＝畫面頂、胸口＝畫面底
   VT+=(VB-VT)*TUNE.downShift/100; // 只把上緣（下巴）往下壓，胸口不動，手不用舉那麼高
   {const c=(VT+VB)/2,h=(VB-VT)/2*RANGE_BASE*(SENS.y/100);VT=c-h;VB=c+h;} // 上下動作範圍
+  if(MOBILE){VT=0;VB=1;} // 手機：整個鏡頭畫面
   const rawC0={x:EAR?clamp((hand.mid.x-EAR.min)/(EAR.max-EAR.min),0,1)*W:hand.mid.x*W,y:clamp((hand.mid.y-VT)/(VB-VT),0,1)*H};
   rawHist.push(rawC0);if(rawHist.length>6)rawHist.shift();
   const rawC={x:rawHist.reduce((a,v)=>a+v.x,0)/rawHist.length,y:rawHist.reduce((a,v)=>a+v.y,0)/rawHist.length};
@@ -487,11 +537,12 @@ function readHands(){
     const target=clamp(hx/(EAR?(EAR.max-EAR.min)/2:0.18),-1,1)*1.15;   // 左右移 0.18 畫面寬＝約 66 度
     G.ang=(G.ang||0)+(target-(G.ang||0))*0.5;
   }
-  handState=G.carry?"抓住敵人！把它拖到下方彈射台才會開始集氣":G.held?"裝填敵人了！自動往後拉蓄力，張開手把它丟出去":G.grab?"抓住了！自動往後拉蓄力，手左右移調角度，張開手發射":pinching?(CAL?"握拳中：要在發射點附近握拳才抓得到":"握拳中（裝填中，稍等）"):G.reload>0?"裝填中…":"握拳＝抓住彈弓";
+  handState=G.carry?"抓住敵人！拉到防護罩那條線以下就開始集氣":G.held?"裝填敵人了！自動往後拉蓄力，張開手把它丟出去":G.grab?"抓住了！自動往後拉蓄力，手左右移調角度，張開手發射":pinching?(CAL?"握拳中：要在發射點附近握拳才抓得到":"握拳中（裝填中，稍等）"):G.reload>0?"裝填中…":"握拳＝抓住彈弓";
 }
 
 // ---------- update ----------
 function update(dt){
+  if(G&&G.paused)return; // 操作說明開啟中：遊戲暫停
   if(handMode)readHands();
   if(!G||G.over)return;
   G.t+=dt;grabFlash=Math.max(0,grabFlash-dt);G.sealCd=Math.max(0,G.sealCd-dt);G.reload=Math.max(0,G.reload-dt);
@@ -602,6 +653,7 @@ function update(dt){
   for(const e of G.enemies){e.flash=Math.max(0,e.flash-dt);e.sq=Math.max(0,e.sq-dt*6);}
   for(const p of G.parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=0.92;p.vy*=0.92;p.life-=dt;}
   G.parts=G.parts.filter(p=>p.life>0);
+  if(LOW&&G.parts.length>40)G.parts.splice(0,G.parts.length-40); // 手機：粒子上限 40
   for(const n of G.nums){n.y-=40*dt;n.life-=dt;}G.nums=G.nums.filter(n=>n.life>0);
   if(!G.enemies.some(e=>!e.dead)){G.win=true;endRun();}
   else if(G.energy<=0)endRun();
@@ -669,7 +721,7 @@ function drawHandIcon(x,y,fist,hot){
 }
 function star(x,y,r1,r2,n,rot){cx.beginPath();for(let i=0;i<n*2;i++){const r=i%2?r2:r1,a=rot+i/(n*2)*TAU;cx.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r);}cx.closePath();}
 function draw(){
-  cx.setTransform(S*devicePixelRatio/Z,0,0,S*devicePixelRatio/Z,0,0); // 世界座標（鏡頭拉遠）
+  cx.setTransform(S*DPR()/Z,0,0,S*DPR()/Z,0,0); // 世界座標（鏡頭拉遠）
   const g=cx.createLinearGradient(0,0,0,H);g.addColorStop(0,"#2a1f4a");g.addColorStop(1,"#14101f");
   cx.fillStyle=g;cx.fillRect(0,0,W,H);
   if(calib){
@@ -761,7 +813,7 @@ function draw(){
     cx.fillText(`傷害 ${Math.round(chargeStep(c)*100)}%　${full?"大":c>=0.5?"中":"小"}`,L.x,L.y-72);
   }
   // HUD
-  cx.setTransform(S*devicePixelRatio,0,0,S*devicePixelRatio,0,0);
+  cx.setTransform(S*DPR(),0,0,S*DPR(),0,0);
   const maxE=5+lv("energy");
   for(let i=0;i<maxE;i++){cx.fillStyle=i<G.energy?"#ff6b8a":"#ffffff22";cx.beginPath();cx.arc(30+i*24,27,9,0,TAU);cx.fill();}
   cx.fillStyle="#fff";cx.font="bold 15px sans-serif";cx.textAlign="left";
@@ -785,9 +837,9 @@ function draw(){
   }
 }
 let last=performance.now();
-function frame(t){const dt=Math.min(0.033,(t-last)/1000);last=t;try{update(dt);draw();if(handMode)drawHands(false);}catch(e){console.error(e);}requestAnimationFrame(frame);}
+function frame(t){if(LOW&&t-last<1000/30-3){requestAnimationFrame(frame);return;}{const hb=$("helpBtn"),v=G&&!G.over?"block":"none";if(hb.style.display!==v)hb.style.display=v;}const dt=Math.min(0.033,(t-last)/1000);last=t;try{update(dt);draw();if(handMode)drawHands(false);}catch(e){console.error(e);}requestAnimationFrame(frame);}
 requestAnimationFrame(frame);
-window.__proto={get G(){return G},P};
+window.__proto={get G(){return G},P,grabEnemy,carryTo,fire,openHelp,closeHelp};
 </script>
 </body>
 </html>

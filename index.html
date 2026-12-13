@@ -92,7 +92,7 @@
     <label>上下<span id="syV">100%</span></label><input type="range" id="sy" min="80" max="120" step="1" value="100">
   </div>
   <div id="devBox" style="display:none">
-  <h3 id="tuneH">設計師後台（版本 18:10）<span>▾</span></h3><div class="body"><div id="tuneRows"></div>
+  <h3 id="tuneH">設計師後台（版本 18:30）<span>▾</span></h3><div class="body"><div id="tuneRows"></div>
   <button id="tuneCopy">複製數值</button><button class="ghost" id="tuneReset">恢復預設</button>
   <p id="earSt" style="color:#a99fca;margin:8px 0 0;white-space:pre-line"></p></div></div></div>
 <div id="miniWrap"><div id="miniBar">手部偵測（拖曳移動・右下角縮放）</div><canvas id="mini"></canvas></div>
@@ -183,7 +183,7 @@ let ac;function au(){if(!ac)try{ac=new AudioContext()}catch{}return ac}
 function tone(f0,f1,d,g=0.15,type="sine"){const a=au();if(!a)return;const o=a.createOscillator(),v=a.createGain(),t=a.currentTime;o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(Math.max(30,f1),t+d);v.gain.setValueAtTime(g,t);v.gain.exponentialRampToValueAtTime(0.001,t+d);o.connect(v).connect(a.destination);o.start(t);o.stop(t+d);}
 
 // ---------- game state ----------
-const L={x:W/2,y:H-130}; // launcher anchor（世界座標）
+const PULL_MAX=170,L={x:W/2,y:H-PULL_MAX-Math.round(H*0.045)}; // 彈弓錨點：往下拉滿時皮套停在畫面底部往內約 4.5% 處（防護罩線、壓線都以此為基準）
 // 敵人攻擊參數（可調）
 const ATK={queueMax:5,avgGap:2,jitter:0.4,burstChance:0.15,burstGap:[0.4,0.7],selfMin:15,selfMax:30,speed:140};
 function applyTune(){for(const k of ["avgGap","jitter","burstChance","queueMax","speed","selfMin","selfMax"])ATK[k]=TUNE[k];SH_W=TUNE.shieldW;localStorage.setItem("shurikenTune",JSON.stringify(TUNE));}
@@ -207,7 +207,7 @@ const atkGap=()=>{
   if(atkDebt===0&&Math.random()<ATK.burstChance){const g=rnd(...ATK.burstGap);atkDebt=ATK.avgGap-g;return g;}
   const g=ATK.avgGap+rnd(-ATK.jitter,ATK.jitter)+atkDebt;atkDebt=0;return g;};
 const THROW_E=0.25; // 擲出敵人的彈性（低）
-const MAXPULL=170,SH_Y=L.y-75,DANGER_Y=L.y-110;let SH_W=130;
+const MAXPULL=PULL_MAX,SH_Y=L.y-75,DANGER_Y=L.y-110;let SH_W=130;
 applyTune();buildTune();
 let G=null;
 function startRun(){
@@ -311,9 +311,9 @@ $("tSeal").addEventListener("pointerdown",ev=>{ev.preventDefault();au();trySeal(
 const MOBILE=matchMedia("(pointer:coarse)").matches;
 function helpHTML(){const g=(e,t,d)=>`<div class="g"><span class="emo">${e}</span><div><b>${t}</b><small>${d}</small></div></div>`;
   return MOBILE?
-   g("✊","抓彈弓","握拳＝抓住彈弓並自動往後拉蓄力。手左右移＝把彈弓往左右拉（射向反方向）。")+
-   g("🖐️","發射","手心朝鏡頭張開手＝發射。")+
-   g("✊👾","抓敵人","手移到敵人上握拳＝抓住，拉到防護罩那條線以下就開始集氣，張開手丟出去。")+
+   g("👌","抓彈弓","拇指和食指捏在一起＝抓住彈弓並自動往後拉蓄力。手左右移＝把彈弓往左右拉（射向反方向）。")+
+   g("🖐️","發射","拇指和食指鬆開＝發射。")+
+   g("👌👾","抓敵人","瞄準點是拇指根部。移到敵人上捏合＝抓住，拉到防護罩那條線以下就開始集氣，鬆開丟出去。")+
    g("🤚","防護罩（單手）","手掌翻過來、手背朝鏡頭張開＝開盾；看中指根部的位置左右移動。")+
    g("✌️","結印（單手）","只伸出食指和中指（其餘握起），停一下＝結印。需先在技能樹解鎖。")+
    `<small style="color:#a99fca">手機版直接用鏡頭拍到的整個畫面當操作範圍，不需要校正。</small>`
@@ -461,12 +461,13 @@ function readHands(){
     const d0=i=>hyp(p[i].x-p[0].x,p[i].y-p[0].y);
     let nExt=0;const ext=[];for(const [tip,pip] of [[8,6],[12,10],[16,14],[20,18]]){const x=d0(tip)>d0(pip)*1.15;ext.push(x);if(x)nExt++;}
     const indexOnly=ext[0]&&!ext[1]&&!ext[2]&&!ext[3]; // 只伸食指
-    const palm={x:p[0].x,y:p[0].y}; // 手掌根部（手腕點 0）：握拳時最不會跑動
+    const palm=MOBILE?{x:p[1].x,y:p[1].y}:{x:p[0].x,y:p[0].y}; // 電腦：手腕點 0；手機：拇指根部點 1（捏合時幾乎不動，比點 2 穩）
+    const pinchD=hyp(p[4].x-p[8].x,p[4].y-p[8].y)/size; // 拇指尖到食指尖距離（以手掌長為單位）
     const twoOnly=ext[0]&&ext[1]&&!ext[2]&&!ext[3]; // 只伸食指＋中指（單手結印）
     const lab=HD[hi]&&HD[hi][0]&&HD[hi][0].categoryName;
     const personRight=(lab==="Left")!==!!TUNE.handFlip; // 原始（未鏡像）鏡頭畫面下 MediaPipe 的左右標籤相反
     const back=personRight?p[4].x>p[17].x:p[4].x<p[17].x; // 手背朝鏡頭（與雙手盾同一判定）
-    return{p,size,nExt,indexOnly,twoOnly,back,mid:palm};
+    return{p,size,nExt,indexOnly,twoOnly,back,pinchD,mid:palm};
   });
   sealPose=false;
   if(hs.length<2)sealDbg(`看到 ${hs.length} 隻手（結印要兩隻手都入鏡）`,false);
@@ -484,7 +485,7 @@ function readHands(){
     sealPose=pose&&!mSealArmed;
   }
   if(MOBILE&&G&&!G.over&&!G.shield.mouse){ // 手機單手盾：手背朝鏡頭張開，位置看中指根部（9）
-    const h0=hs[0],sh=G.shield,ok=!!(h0&&h0.nExt>=3&&h0.back&&!G.grab&&!G.carry);
+    const h0=hs[0],sh=G.shield,ok=!!(h0&&h0.nExt>=3&&h0.back&&h0.pinchD>0.5&&!G.grab&&!G.carry);
     if(ok){sh.off=0;if(!sh.on){sh.on=true;tone(300,600,0.15,0.12,"sine");}sh.x=clamp(h0.p[9].x*W,SH_W/2,W-SH_W/2);}
     else if(sh.on){sh.off+=1/30;if(sh.off>0.2)sh.on=false;}
     if(sh.on){handState="防護罩！手背朝鏡頭左右移動";return;}
@@ -509,7 +510,9 @@ function readHands(){
   if(!hand){handState="沒看到手：把手舉到鏡頭前";if(G&&G.grab&&pinching)fire();pinching=false;fistHold=0;return;}
   const wasFist=pinching;
   if(sealPose){handState="結印！";if(!MOBILE)return;}
-  if(!pinching&&hand.nExt<=1)pinching=true; else if(pinching&&hand.nExt>=3)pinching=false;
+  if(MOBILE){ // 手機：拇指＋食指捏合＝抓（取代握拳）
+    if(!pinching&&hand.pinchD<0.3)pinching=true; else if(pinching&&hand.pinchD>0.5)pinching=false;
+  }else if(!pinching&&hand.nExt<=1)pinching=true; else if(pinching&&hand.nExt>=3)pinching=false;
   const g=mapHand(hand.mid);hand.gx=g.x;hand.gy=g.y;
   if(calib){calibStep(wasFist);return;}
   if(!G||G.over){handState="看到手";return;}
@@ -538,6 +541,7 @@ function readHands(){
     G.ang=(G.ang||0)+(target-(G.ang||0))*0.5;
   }
   handState=G.carry?"抓住敵人！拉到防護罩那條線以下就開始集氣":G.held?"裝填敵人了！自動往後拉蓄力，張開手把它丟出去":G.grab?"抓住了！自動往後拉蓄力，手左右移調角度，張開手發射":pinching?(CAL?"握拳中：要在發射點附近握拳才抓得到":"握拳中（裝填中，稍等）"):G.reload>0?"裝填中…":"握拳＝抓住彈弓";
+  if(MOBILE)handState=handState.replace(/握拳/g,"捏合");
 }
 
 // ---------- update ----------
@@ -832,8 +836,8 @@ function draw(){
       if(over){cx.fillStyle="rgba(255,211,107,.35)";cx.beginPath();cx.arc(over.x,over.y,over.r+10,0,TAU);cx.fill();}
       drawHandIcon(cursor.x,cursor.y,pinching,!!over);}
     cx.restore();
-    cx.fillStyle="#0009";cx.fillRect(0,SH-46,SW,46);
-    cx.fillStyle=G.grab?"#ffd36b":"#fff";cx.font="bold 18px sans-serif";cx.textAlign="center";cx.fillText(handState,SW/2,SH-17);
+    cx.fillStyle="#0007";cx.fillRect(0,SH-30,SW,30); // 底部提示列變薄，不擋拉滿的皮套
+    cx.fillStyle=G.grab?"#ffd36b":"#fff";cx.font="bold 15px sans-serif";cx.textAlign="center";cx.fillText(handState,SW/2,SH-10);
   }
 }
 let last=performance.now();
